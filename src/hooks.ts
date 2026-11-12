@@ -15,6 +15,7 @@ async function onStartup() {
     Zotero.unlockPromise,
     Zotero.uiReadyPromise,
   ]);
+  if (!addon.data.alive) return;
   initLocale();
   initializeWorkMode();
   Zotero.PreferencePanes.register({
