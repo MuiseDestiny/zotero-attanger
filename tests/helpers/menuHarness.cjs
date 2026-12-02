@@ -738,8 +738,9 @@ function createHarness(options = {}) {
       LINK_MODE_IMPORTED_URL: 1,
       LINK_MODE_LINKED_FILE: 2,
       LINK_MODE_LINKED_URL: 3,
-      getFileBaseNameFromItem: (item) =>
-        options.baseName || item.fileBaseName || "renamed",
+      getFileBaseNameFromItem: (item, namingOptions) =>
+        options.formatFilename?.(item, namingOptions) ??
+        (options.baseName || item.fileBaseName || "renamed"),
       importFromFile: async (input) => {
         calls.importFromFile.push(input);
         if (options.importedItem) return options.importedItem;
@@ -973,9 +974,9 @@ function createHarness(options = {}) {
     files.add(filePath);
     fileContents.set(filePath, Buffer.from(content));
   };
-  harness.notify = async (event, ids) => {
+  harness.notify = async (event, ids, extraData = {}, type = "item") => {
     for (const observer of [...observers.values()]) {
-      await observer.notify(event, "item", ids, {});
+      await observer.notify(event, type, ids, extraData);
     }
   };
   harness.cleanup = () => {
