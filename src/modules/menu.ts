@@ -108,6 +108,8 @@ const AUTOMATIC_LINKED_ATTACHMENT_IGNORE_MS = 30_000;
 let nativeStoredConversionsInFlight = 0;
 const CJK_RE =
   /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
+type ItemModifyData = Record<number, { changed?: Record<string, unknown> }>;
+
 export default class Menu {
   private notifierID?: string;
   private pendingAddedItemIDs = new Set<number>();
@@ -131,10 +133,11 @@ export default class Menu {
     addon.data.menu = this;
     this.notifierID = registerNotify(
       ["item", "file", "collection-item"],
-      async (
+      (
         event: _ZoteroTypes.Notifier.Event,
         type: _ZoteroTypes.Notifier.Type,
         ids: string[] | number[],
+        extraData: ItemModifyData,
       ) => {
         if (type == "item" && (event == "trash" || event == "delete")) {
           this.cancelAutomaticProcessing(ids, event);
@@ -144,7 +147,7 @@ export default class Menu {
           this.queueAddedItems(ids);
         }
         if (type == "item" && event == "modify") {
-          await this.queueLinkedAttachmentRenameOnModify(ids);
+          this.queueLinkedAttachmentRenameOnModify(ids, extraData);
           this.queueExternalCopyUpdates(ids);
         }
         if (type == "file" && ["modify", "close"].includes(event)) {
@@ -404,22 +407,36 @@ export default class Menu {
     showAttachmentItem(att);
   }
 
-  private async queueLinkedAttachmentRenameOnModify(ids: string[] | number[]) {
+  private queueLinkedAttachmentRenameOnModify(
+    ids: string[] | number[],
+    extraData: ItemModifyData,
+  ) {
     if (this.disposed || !getPref("autoRenameOnModify")) return;
     const numericIDs = ids
       .map((id) => Number(id))
       .filter((id) => Number.isInteger(id));
-    const attachmentIDs = this.collectLinkedAttachmentsForModify(numericIDs);
+    const attachmentIDs = this.collectLinkedAttachmentsForModify(
+      numericIDs,
+      extraData,
+    );
     for (const attachmentID of attachmentIDs) {
       this.scheduleLinkedAttachmentRenameOnModify(attachmentID);
     }
   }
 
-  private collectLinkedAttachmentsForModify(ids: number[]) {
+  private collectLinkedAttachmentsForModify(
+    ids: number[],
+    extraData: ItemModifyData,
+  ) {
     const attachmentIDs = new Set<number>();
     for (const item of Zotero.Items.get(ids)) {
       if (!item) continue;
       if (item.isAttachment()) {
+        // Reader and file saves can emit modify without changing naming inputs.
+        const changed = extraData?.[item.id]?.changed;
+        if (!changed || !("title" in changed || "parentKey" in changed)) {
+          continue;
+        }
         if (
           !attachmentMutationInFlight.has(item.id) &&
           isAutoRenameLinkedAttachmentCandidate(item)
@@ -506,7 +523,7 @@ export default class Menu {
       return;
     }
     try {
-      await renameFile(attachment);
+      await renameFile(attachment, { syncTitleWithoutFileRename: false });
     } catch (e) {
       ztoolkit.log(e);
       showLinkedAttachmentRenameError(attachment);
@@ -1782,18 +1799,19 @@ async function renameAttachmentFile(attItem: Zotero.Item, newName: string) {
   return await renameAttachment.call(attItem, newName, false, true);
 }
 
-/**
- * 重命名文件，但不重命名Zotero内显示的名称 - 来自Zotero官方代码
- * @param item
- * @returns
- */
-async function renameFile(attItem: Zotero.Item, retry = 0) {
+async function renameFile(
+  attItem: Zotero.Item,
+  { syncTitleWithoutFileRename = true } = {},
+) {
   return runAttachmentOperation(() =>
-    renameFileWithMutationLock(attItem, retry),
+    renameFileWithMutationLock(attItem, syncTitleWithoutFileRename),
   );
 }
 
-async function renameFileWithMutationLock(attItem: Zotero.Item, retry = 0) {
+async function renameFileWithMutationLock(
+  attItem: Zotero.Item,
+  syncTitleWithoutFileRename: boolean,
+) {
   if (
     attItem.deleted ||
     attItem.parentItem?.deleted ||
@@ -1806,7 +1824,7 @@ async function renameFileWithMutationLock(attItem: Zotero.Item, retry = 0) {
     attachmentMutationInFlight.add(attItem.id);
   }
   try {
-    return await renameFileInternal(attItem, retry);
+    return await renameFileInternal(attItem, syncTitleWithoutFileRename);
   } finally {
     if (ownsMutationLock) {
       attachmentMutationInFlight.delete(attItem.id);
@@ -1814,7 +1832,11 @@ async function renameFileWithMutationLock(attItem: Zotero.Item, retry = 0) {
   }
 }
 
-async function renameFileInternal(attItem: Zotero.Item, retry = 0) {
+async function renameFileInternal(
+  attItem: Zotero.Item,
+  syncTitleWithoutFileRename: boolean,
+  retry = 0,
+) {
   const file = (await attItem.getFilePathAsync()) as string;
   if (!file) {
     ztoolkit.log("renameFile skipped: attachment file not found", attItem);
@@ -1860,7 +1882,11 @@ async function renameFileInternal(attItem: Zotero.Item, retry = 0) {
       origFilenameNoExt,
     );
   if (newName === origFilename) {
-    if (shouldUpdateTitle && origTitle !== origFilename) {
+    if (
+      syncTitleWithoutFileRename &&
+      shouldUpdateTitle &&
+      origTitle !== origFilename
+    ) {
       attItem.setField("title", origFilename);
       await attItem.saveTx();
     }
@@ -1890,7 +1916,11 @@ async function renameFileInternal(attItem: Zotero.Item, retry = 0) {
     ztoolkit.log("renamed = " + renamed, "newName", newName);
     await Zotero.Promise.delay(3e3);
     if (retry < 5) {
-      return await renameFileInternal(attItem, retry + 1);
+      return await renameFileInternal(
+        attItem,
+        syncTitleWithoutFileRename,
+        retry + 1,
+      );
     }
     return;
   }

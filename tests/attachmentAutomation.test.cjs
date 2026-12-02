@@ -87,7 +87,10 @@ test("Attanger saves do not schedule a recursive modify rename", async () => {
     mode: "linked",
     parent,
     path: "/library/old.pdf",
-    onSave: async (item) => harness.notify("modify", [item.id]),
+    onSave: async (item) =>
+      harness.notify("modify", [item.id], {
+        [item.id]: { changed: { title: "old.pdf" } },
+      }),
   });
   const menu = new harness.module.default();
 
@@ -100,12 +103,13 @@ test("Attanger saves do not schedule a recursive modify rename", async () => {
   menu.dispose();
 });
 
-test("an unchanged rename plan performs no file rename and no save", async () => {
+test("an unchanged automatic rename preserves a custom title, and the manual command can sync it", async () => {
   harness = createHarness({
     baseName: "unchanged",
     prefs: {
       autoRenameOnModify: true,
       autoRenameOnModifyDebounceMs: 0,
+      syncAttachmentTitle: true,
     },
   });
   const parent = createRegularItem(harness, { id: 20 });
@@ -114,7 +118,7 @@ test("an unchanged rename plan performs no file rename and no save", async () =>
     mode: "linked",
     parent,
     path: "/library/unchanged.pdf",
-    title: "unchanged.pdf",
+    title: "Custom title",
   });
   const menu = new harness.module.default();
 
@@ -123,6 +127,71 @@ test("an unchanged rename plan performs no file rename and no save", async () =>
 
   assert.equal(attachment.calls.rename.length, 0);
   assert.equal(attachment.calls.save, 0);
+  assert.equal(attachment.getField("title"), "Custom title");
+
+  harness.selectedItems = [attachment];
+  const rootMenu = harness.menuRegistrations.find(
+    ({ config }) => config.id === "attanger-menu",
+  ).config;
+  await rootMenu.children
+    .find((child) => child.id === "attanger-rename-attachment")
+    .commandListener();
+
+  assert.equal(attachment.calls.rename.length, 0);
+  assert.equal(attachment.getField("title"), "unchanged.pdf");
+  menu.dispose();
+});
+
+test("opening and closing a linked PDF does not schedule a rename for its reading state", async () => {
+  harness = createHarness({
+    baseName: "would-rename",
+    prefs: { autoRenameOnModify: true, syncAttachmentTitle: true },
+  });
+  const parent = createRegularItem(harness, { id: 22 });
+  const attachment = createAttachment(harness, {
+    id: 23,
+    mode: "linked",
+    parent,
+    path: "/library/original.pdf",
+    title: "Custom title",
+  });
+  const menu = new harness.module.default();
+
+  await harness.notify("open", [attachment.id], {}, "file");
+  await harness.notify("modify", [attachment.id], {
+    [attachment.id]: { changed: {} },
+  });
+  await harness.notify("close", [attachment.id], {}, "file");
+  await harness.notify("modify", [attachment.id]);
+
+  assert.equal(harness.clock.tasks.size, 0);
+  assert.deepEqual(attachment.calls.rename, []);
+  assert.equal(attachment.getField("title"), "Custom title");
+  menu.dispose();
+});
+
+test("editing an attachment title still renames the linked PDF when the filename changes", async () => {
+  harness = createHarness({
+    formatFilename: (_item, { attachmentTitle }) => attachmentTitle,
+    prefs: { autoRenameOnModify: true, syncAttachmentTitle: true },
+  });
+  const parent = createRegularItem(harness, { id: 24 });
+  const attachment = createAttachment(harness, {
+    id: 25,
+    mode: "linked",
+    parent,
+    path: "/library/original.pdf",
+    title: "New title",
+  });
+  const menu = new harness.module.default();
+
+  await harness.notify("modify", [attachment.id], {
+    [attachment.id]: { changed: { title: "" } },
+  });
+  await harness.clock.runAll();
+
+  assert.deepEqual(attachment.calls.rename, ["New title.pdf"]);
+  assert.equal(attachment.getField("title"), "New title.pdf");
   menu.dispose();
 });
 
@@ -321,7 +390,9 @@ test("trash cancels a pending rename-on-modify timer", async () => {
   });
   const menu = new harness.module.default();
 
-  await harness.notify("modify", [attachment.id]);
+  await harness.notify("modify", [attachment.id], {
+    [attachment.id]: { changed: { title: "Old title" } },
+  });
   assert.equal(harness.clock.tasks.size, 1);
   attachment.deleted = true;
   await harness.notify("trash", [attachment.id]);
