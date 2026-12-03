@@ -142,6 +142,58 @@ test("an unchanged automatic rename preserves a custom title, and the manual com
   menu.dispose();
 });
 
+for (const command of ["rename-move-attachment", "rename-attachment"]) {
+  test(`${command} saves the open title editor before syncing an already named stored PDF`, async () => {
+    harness = createHarness({
+      baseName: "Existing filename",
+      prefs: { workMode: "stored", syncAttachmentTitle: true },
+    });
+    const parent = createRegularItem(harness);
+    const attachment = createAttachment(harness, {
+      mode: "imported",
+      parent,
+      path: "/storage/PAPER001/Existing filename.pdf",
+      title: "PDF",
+    });
+    let editorOpen = true;
+    const editor = {
+      item: attachment,
+      async blurOpenField() {
+        if (!editorOpen) return;
+        editorOpen = false;
+        attachment.setField("title", "PDF");
+        await attachment.saveTx();
+      },
+    };
+    Zotero.getMainWindows = () => [
+      {
+        document: {
+          getElementById: () => null,
+          activeElement: {
+            closest: (selector) =>
+              selector === "item-pane-header" ? editor : null,
+          },
+        },
+      },
+    ];
+    harness.selectedItems = [attachment];
+    const menu = new harness.module.default();
+    const rootMenu = harness.menuRegistrations.find(
+      ({ config }) => config.id === "attanger-menu",
+    ).config;
+
+    await rootMenu.children
+      .find((child) => child.id === `attanger-${command}`)
+      .commandListener();
+    assert.equal(attachment.getField("title"), "Existing filename.pdf");
+
+    await editor.blurOpenField(); // Opening the PDF blurs a still-open editor.
+    assert.equal(attachment.getField("title"), "Existing filename.pdf");
+    assert.deepEqual(attachment.calls.rename, []);
+    menu.dispose();
+  });
+}
+
 test("opening and closing a linked PDF does not schedule a rename for its reading state", async () => {
   harness = createHarness({
     baseName: "would-rename",

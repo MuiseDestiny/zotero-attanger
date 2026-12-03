@@ -3,6 +3,7 @@ import { getString } from "../utils/locale";
 import { config } from "../../package.json";
 import { getPref, setPref } from "../utils/prefs";
 import { waitUntil } from "../utils/wait";
+import { finishAttachmentTitleEdit } from "../utils/window";
 import {
   registerShortcut,
   isShortcutEnabled,
@@ -683,6 +684,7 @@ export default class Menu {
         const mode = getWorkMode();
         for (const item of attachmentItems) {
           try {
+            await finishAttachmentTitleEdit(item);
             if (mode === "linked") {
               const movedItem = await moveFile(item);
               if (!movedItem) {
@@ -717,6 +719,7 @@ export default class Menu {
       }
       for (const item of attachmentItems) {
         try {
+          await finishAttachmentTitleEdit(item);
           const attItem = await renameFile(item);
           if (attItem) {
             showAttachmentItem(attItem);
