@@ -48,5 +48,6 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           files: build/zotero-attanger.xpi
+          prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: ${{ steps.notes.outputs.path }}
           generate_release_notes: true
