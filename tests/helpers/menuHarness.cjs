@@ -580,6 +580,7 @@ function createHarness(options = {}) {
   };
 
   global.window = {
+    AbortController,
     setTimeout: clock.setTimeout.bind(clock),
     clearTimeout: clock.clearTimeout.bind(clock),
     setInterval: clock.setInterval.bind(clock),

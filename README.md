@@ -213,6 +213,11 @@ and **Match Attanger Attachment**. Ordinary imports work without them.
   Attach New File takes the newest file across all folders; Match Attachment
   compares candidates across them, while Match Attanger Attachment searches
   them in order.
+- **Ask before attaching new files** (off by default): opens a picker for
+  Attach New File. It starts with the three most recently modified files and
+  preselects the newest. You can show more files and select multiple. Each
+  file shows its modification time, size, and source folder path. Press
+  Enter while focused on the file list to attach the selection.
 - **Read title from PDF**: **Never**, **Except for CJK** (default), or
   **Always**. Match Attachment always considers filenames; this setting
   controls whether PDF titles also contribute. **Except for CJK** uses only
@@ -315,6 +320,7 @@ be inspected in **Settings > Advanced > Config Editor**.
 | Parse forward slashes as delimiters         | `slashAsSubfolderDelimiter`                                                           | `true`                                                    |
 | Download folder                             | `sourceDir`                                                                           | empty                                                     |
 | Additional download folders                 | `extraSourceDirs`                                                                     | `[]` (JSON array)                                         |
+| Ask before attaching new files              | `confirmAttachNewFile`                                                                | `false`                                                   |
 | Read title from PDF                         | `readPDFtitle`                                                                        | `nonCJK` (`never`, `nonCJK`, or `always`)                 |
 | Delete the file from the download folder    | `deleteSourceAfterImport`                                                             | `true`                                                    |
 | Recognize standalone imported PDFs          | `autoRecognizeImportedPDF`                                                            | `true`                                                    |
@@ -378,8 +384,9 @@ Two more commands are outside the Attanger submenu:
   **Choose Other App**. Right-click a remembered app to remove it. For a
   regular item, the best attachment is opened. This works by switching
   Zotero's PDF handler, so it is meant for PDFs.
-- **Attach New File** (collection menu): adds the newest download to that
-  collection as a standalone attachment and starts metadata recognition.
+- **Attach New File** (collection menu): adds the newest download, or the
+  files you select in the picker, to that collection as standalone
+  attachments and starts metadata recognition.
 
 ## Common Workflows
 
@@ -388,8 +395,10 @@ Two more commands are outside the Attanger submenu:
 1. Save the PDF into a download folder.
 2. Select its item and press `Ctrl + I` (or choose **Attanger > Attach New
    File**).
-3. The file is attached, then renamed and moved or copied for the current
-   mode. The downloaded file is deleted if that option is on.
+3. With **Ask before attaching new files** enabled, select the downloads and
+   click **Attach**. Otherwise Attanger attaches the newest download. It then
+   renames and moves or copies each attachment for the current mode. The
+   source deletion setting only applies to files that were attached.
 
 To start a new item from the PDF instead, right-click a collection and choose
 **Attach New File**.

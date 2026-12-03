@@ -221,6 +221,11 @@ auch ohne sie.
   zusätzlichen Ordner aus der Liste. Neue Datei anhängen nimmt die neueste
   Datei aus allen Ordnern. Anhang zuordnen vergleicht Kandidaten aus allen
   Ordnern; Attanger-Anhang zuordnen durchsucht sie der Reihe nach.
+- **Vor dem Anhängen neuer Dateien nachfragen** (standardmäßig aus): zeigt
+  die drei zuletzt geänderten Dateien und wählt die neueste vor. Weitere
+  Dateien lassen sich einblenden und gemeinsam auswählen. Die Liste zeigt
+  Änderungszeit, Dateigröße und den Pfad des Download-Ordners. Mit der
+  Eingabetaste in der Dateiliste wird die Auswahl angehängt.
 - **Titel aus PDF lesen**: **Nie**, **Außer für CJK** (Standard) oder
   **Immer**. Anhang zuordnen berücksichtigt immer die Dateinamen; diese
   Einstellung bestimmt, ob zusätzlich PDF-Titel einbezogen werden. Bei

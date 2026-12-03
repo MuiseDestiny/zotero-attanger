@@ -182,6 +182,8 @@ add-source-dir =
 remove-source-dir =
     .label = Remove
 source-directory-note = "Attach New File" takes the newest file across all folders; "Match Attachment" searches them in order.
+confirm-attach-new-file =
+    .label = Ask before attaching new files
 
 automatic-processing-title = Automatic Processing
 more-settings-summary = PDF recognition, rename after edits, naming exceptions

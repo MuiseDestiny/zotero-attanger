@@ -1,5 +1,17 @@
 attachment-manager = 附件管理
 attach-new-file = 附加新文件
+attach-picker-target = 附加到「{ $target }」
+attach-picker-recent = 最近文件
+attach-picker-order = 按修改时间排序
+attach-picker-more = 再显示 { $count } 个
+attach-picker-cancel = 取消
+attach-picker-accept = 附加
+attach-picker-selected = 已选 { $count } 个文件
+attach-picker-empty = 下载文件夹中没有可附加的文件。
+attach-picker-error = 无法打开下载文件选择窗口。
+attach-picker-file-error = 无法附加 { $title }。
+attach-picker-file-changed = { $title } 已更改或不可用，已跳过。
+attach-picker-result = 已附加 { $attached } 个文件，跳过或失败 { $skipped } 个。
 rename-move-attachment = 重命名并移动附件
 rename-copy-attachment = 重命名并复制附件
 match-attachment = 匹配附件

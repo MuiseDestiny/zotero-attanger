@@ -218,6 +218,11 @@ anche senza.
   una cartella aggiuntiva dall'elenco. Allega nuovo file usa il file più
   recente tra tutte le cartelle. Abbina allegato confronta candidati da tutte
   le cartelle; Abbina allegato Attanger le cerca in ordine.
+- **Chiedi prima di allegare nuovi file** (disattivata per impostazione
+  predefinita): mostra i tre file modificati più di recente e preseleziona il
+  primo. È possibile mostrare altri file e selezionarne più di uno. La lista
+  mostra data di modifica, dimensione e percorso della cartella di origine.
+  Premi Invio nell'elenco per allegare i file selezionati.
 - **Leggi il titolo dal PDF**: **Mai**, **Tranne per CJK** (predefinito) o
   **Sempre**. Abbina allegato considera sempre i nomi file; questa opzione
   stabilisce se usare anche i titoli dei PDF. **Tranne per CJK** usa solo i
