@@ -1060,9 +1060,55 @@ test("a failed stored-to-linked database save leaves the stored PDF available", 
   await harness.module.moveFile(attachment, { silent: true });
 
   assert.equal(harness.files.has("/storage/PAPER001/paper.pdf"), true);
+  assert.equal(harness.files.has("/dest/paper.pdf"), false);
   assert.equal(harness.items.get(attachment.id), attachment);
   assert.equal(attachment.calls.erase, 0);
   assert.equal(attachment.isImportedAttachment(), true);
+});
+
+test("failed conversion keeps the original PDF copy if the source changed", async () => {
+  const sourcePath = "/storage/PAPER001/paper.pdf";
+  const { attachment } = setupStoredAttachment("linked", {
+    onCreatedItemSave: async (_item, currentHarness) => {
+      currentHarness.fileContents.set(sourcePath, Buffer.from("changed PDF"));
+      throw new Error("simulated attachment save failure");
+    },
+  });
+
+  await harness.module.moveFile(attachment, { silent: true });
+
+  assert.equal(harness.fileContents.get(sourcePath)?.toString(), "changed PDF");
+  assert.equal(
+    harness.fileContents.get("/dest/paper.pdf")?.toString(),
+    "original PDF",
+  );
+  assert.equal(attachment.calls.erase, 0);
+});
+
+test("a failed stored attachment erase keeps the verified linked PDF", async () => {
+  const sourcePath = "/storage/PAPER001/paper.pdf";
+  const targetPath = "/dest/paper.pdf";
+  const { attachment } = setupStoredAttachment("linked");
+  attachment.eraseTx = async () => {
+    assert.equal(harness.files.has(targetPath), true);
+    // Zotero removes storage files before completing its database work.
+    harness.files.delete(sourcePath);
+    harness.fileContents.delete(sourcePath);
+    throw new Error("simulated database failure after storage removal");
+  };
+
+  const result = await harness.module.moveFile(attachment, { silent: true });
+
+  assert.equal(result, undefined);
+  assert.equal(harness.files.has(sourcePath), false);
+  assert.equal(
+    harness.fileContents.get(targetPath)?.toString(),
+    "original PDF",
+  );
+  const linked = [...harness.items.values()].find((item) =>
+    item.isLinkedFileAttachment?.(),
+  );
+  assert.equal(await linked?.getFilePathAsync(), targetPath);
 });
 
 test("stored-to-linked conversion preserves attachment metadata and transfers annotations", async () => {

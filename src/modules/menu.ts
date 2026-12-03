@@ -48,7 +48,7 @@ import {
 import { getExternalCopy, syncExternalCopy } from "./externalCopies";
 import { trashLegacyLinkedSource } from "./unusedPDFs";
 import { getConfiguredSourceDirs } from "../utils/sourceDirs";
-import { convertStoredAttachmentToLinked } from "./attachmentConversions";
+import { createLinkedReplacementForStoredAttachment } from "./attachmentConversions";
 import {
   registerContextMenu,
   usesOfficialContextMenus,
@@ -2286,19 +2286,36 @@ async function moveLinkedAttachment(
       }
       return attItem;
     }
+    let linked: Zotero.Item;
     try {
-      // Zotero erases the stored file together with the old stored item.
-      return await convertStoredAttachmentToLinked(attItem, copied.path, {
-        shouldCancel,
-        onCreated: (item) => {
-          created = item;
-          markCreatedAttachment(item);
+      linked = await createLinkedReplacementForStoredAttachment(
+        attItem,
+        copied.path,
+        {
+          shouldCancel,
+          onCreated: (item) => {
+            created = item;
+            markCreatedAttachment(item);
+          },
         },
-      });
+      );
     } catch (error) {
-      await removeVerifiedAttachmentFile(copied.path, copied.fingerprint);
+      try {
+        if (
+          !(await hasAttachmentFileReferences(copied.path, attItem)) &&
+          (await fingerprintMatches(sourcePath, copied.sourceFingerprint))
+        ) {
+          await removeVerifiedAttachmentFile(copied.path, copied.fingerprint);
+        }
+      } catch (cleanupError) {
+        ztoolkit.log("Could not clean up linked attachment copy", cleanupError);
+      }
       throw error;
     }
+    // Zotero can delete the stored file before its database work finishes.
+    // Keep the verified destination even if erasing the stored item fails.
+    await attItem.eraseTx();
+    return linked;
   } finally {
     attachmentMutationInFlight.delete(attItem.id);
     if (created) attachmentMutationInFlight.delete(created.id);
