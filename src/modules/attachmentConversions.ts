@@ -21,12 +21,12 @@ async function saveInTransaction(item: Zotero.Item) {
 }
 
 /**
- * Replace a stored attachment with a linked one that points at an already
- * verified external file. Annotations (including trashed or external ones),
- * child notes, relations, tags, the attachment note and the full-text index
- * move to the replacement before the stored item and its file are erased.
+ * Create a linked replacement for a stored attachment using an already
+ * verified external file. Transfer annotations (including trashed or external
+ * ones), child notes, relations, tags, the attachment note and the full-text
+ * index. The caller erases the stored item after this succeeds.
  */
-export async function convertStoredAttachmentToLinked(
+export async function createLinkedReplacementForStoredAttachment(
   attachment: Zotero.Item,
   targetPath: string,
   options: AttachmentConversionOptions = {},
@@ -71,6 +71,5 @@ export async function convertStoredAttachmentToLinked(
     await replacement.eraseTx();
     throw error;
   }
-  await attachment.eraseTx();
   return replacement;
 }
