@@ -40,16 +40,18 @@ test("auto-rename preferences have defaults and checkbox controls", () => {
   assert.match(preferences, /<checkbox\s+id="auto-rename-on-modify-delay"/);
   assert.match(preferences, /id="auto-rename-on-modify-debounce-ms"/);
   assert.match(preferences, /id="auto-rename-on-modify-delay-ms"/);
-  assert.equal(
-    preferences.match(/lucide-circle-question-mark-icon/g)?.length,
-    3,
-  );
-  assert.match(preferences, /data-l10n-id="auto-rename-on-modify-help"/);
-  assert.match(
-    preferences,
-    /data-l10n-id="auto-rename-on-modify-debounce-help"/,
-  );
-  assert.match(preferences, /data-l10n-id="auto-rename-on-modify-delay-help"/);
+  for (const id of [
+    "auto-rename-on-modify-help",
+    "auto-rename-on-modify-debounce-help",
+    "auto-rename-on-modify-delay-help",
+  ]) {
+    assert.match(
+      preferences,
+      new RegExp(
+        `<hbox\\s+data-l10n-id="${id}"[^>]*>\\s*<svg\\b[^>]*lucide-circle-question-mark-icon`,
+      ),
+    );
+  }
   assert.match(
     preferences,
     /id="auto-rename-on-modify-debounce-ms"[\s\S]*?<\/html:input>\s*<hbox\s+data-l10n-id="auto-rename-on-modify-debounce-help"/,

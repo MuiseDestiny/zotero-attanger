@@ -616,6 +616,12 @@ Al primo avvio Attanger converte una sola volta le vecchie impostazioni:
   archiviazione e valuta di impostarla in **Impostazioni > Avanzate > File e
   cartelle** come cartella base degli allegati collegati, così i collegamenti
   funzionano anche su altri computer.
+- In **Collegamenti esterni**, attiva **Relativa alla cartella base degli
+  allegati collegati di Zotero** e scegli una sottocartella come
+  `Zotero/Archives`. Ogni computer può usare una propria cartella base. I
+  prossimi spostamenti useranno la stessa sottocartella nella nuova posizione.
+  Sincronizza o sposta i file esistenti prima di cambiare la cartella base,
+  così Zotero continuerà a trovarli.
 - Collegamenti esterni funziona solo nella tua libreria personale
   modificabile; gli allegati delle librerie di gruppo non vengono mai
   spostati. Fuori dalla modalità copia esterna, **Abbina allegato Attanger**

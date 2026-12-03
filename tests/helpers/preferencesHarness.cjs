@@ -86,6 +86,10 @@ class MockElement extends MockEventTarget {
     return this.getAttribute("id") || "";
   }
 
+  getBoundingClientRect() {
+    return { left: 0, top: 0, width: 0, height: 0, bottom: 0 };
+  }
+
   getAttribute(name) {
     return this.attributes.get(name) ?? null;
   }

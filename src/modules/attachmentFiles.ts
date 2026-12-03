@@ -6,6 +6,7 @@ export type FileFingerprint = {
 
 export type AttachmentCopyOptions = {
   shouldCancel?: () => boolean;
+  requiredBaseDirectory?: string;
 };
 
 export type PreparedAttachmentCopy = {
@@ -106,49 +107,67 @@ function nsIFileExists(file: nsIFile) {
   return false;
 }
 
-/**
- * Resolve symbolic links (for example ~/Dropbox on macOS) so that a target
- * reached through an alias is still compared with its real location.
- */
+function attachmentAliasTarget(file: nsIFile) {
+  if (!Zotero.isWin && !file.isSymlink?.()) return;
+  const target = file.target;
+  if (
+    target &&
+    normalizeAttachmentPath(target) !== normalizeAttachmentPath(file.path)
+  ) {
+    return target;
+  }
+}
+
+export function isAttachmentPathAlias(file: nsIFile) {
+  // On Windows, exists() resolves a junction before reading target.
+  return (
+    file.isSymlink?.() ||
+    (Zotero.isWin && file.exists() && Boolean(attachmentAliasTarget(file)))
+  );
+}
+
+/** Resolve aliases on ancestors too, even when the file itself already exists. */
 function canonicalAttachmentPath(path: string) {
   const suffix: string[] = [];
+  const withSuffix = (directory: string) =>
+    normalizeAttachmentPath(
+      suffix.reduce(
+        (parent, part) => PathUtils.joinRelative(parent, part),
+        directory,
+      ),
+    );
   let current = lexicalNormalize(path);
   let canonical: string | undefined;
-  let inspectedRoot = false;
   for (let depth = 0; depth < 256; depth++) {
     const file = Zotero.File.pathToFile(current);
-    const exists = nsIFileExists(file);
-    if (exists && canonical === undefined) {
-      let symlink = false;
-      try {
-        symlink = Boolean(file.isSymlink?.());
-      } catch {
-        symlink = false;
+    if (nsIFileExists(file)) {
+      const target = attachmentAliasTarget(file);
+      if (target) return withSuffix(target);
+      if (canonical === undefined) {
+        file.normalize?.();
+        canonical = withSuffix(file.path);
+        if (canonical !== normalizeAttachmentPath(path)) return canonical;
       }
-      file.normalize?.();
-      let target: string | undefined;
-      if (symlink) {
-        try {
-          target = file.target;
-        } catch {
-          return;
-        }
-      }
-      canonical = typeof target === "string" && target ? target : file.path;
-    } else if (canonical === undefined) {
-      suffix.unshift(PathUtils.filename(current));
     }
     const parent = PathUtils.parent(current) as string | null;
-    if (!parent || parent === current) {
-      inspectedRoot = true;
-      break;
-    }
+    if (!parent || parent === current) return canonical;
+    suffix.unshift(PathUtils.filename(current));
     current = parent;
   }
-  if (!canonical || !inspectedRoot) return;
-  for (const part of suffix)
-    canonical = PathUtils.joinRelative(canonical, part);
-  return normalizeAttachmentPath(canonical);
+}
+
+/** Require a true descendant, both as configured and after resolving aliases. */
+export function isWithinAttachmentDirectory(path: string, directory: string) {
+  try {
+    if (!attachmentPathIsInside(path, directory)) return false;
+    const root = canonicalAttachmentPath(directory);
+    const target = canonicalAttachmentPath(path);
+    return Boolean(
+      root && target && target !== root && attachmentPathIsInside(target, root),
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Reject targets that are, or resolve into, Zotero storage. */
@@ -264,10 +283,20 @@ export async function fingerprintMatches(
   return matchingFileContent(await fingerprintFile(path), expected);
 }
 
-export async function ensureDirectoryForFile(path: string) {
+export async function ensureDirectoryForFile(
+  path: string,
+  requiredBase?: string,
+) {
   const pending: string[] = [];
   let directory = PathUtils.parent(path) as string | null;
   while (directory && !(await attachmentPathExists(directory, "directory"))) {
+    if (
+      requiredBase &&
+      normalizeAttachmentPath(directory) ===
+        normalizeAttachmentPath(requiredBase)
+    ) {
+      throw new Error("Linked attachment base directory is unavailable");
+    }
     if (await attachmentPathExists(directory)) {
       throw new AttachmentFileConflict(directory);
     }
@@ -277,7 +306,11 @@ export async function ensureDirectoryForFile(path: string) {
     directory = parent;
   }
   for (const missing of pending.reverse()) {
-    await Zotero.File.createDirectoryIfMissingAsync(missing);
+    if (requiredBase) {
+      await IOUtils.makeDirectory(missing, { createAncestors: false });
+    } else {
+      await Zotero.File.createDirectoryIfMissingAsync(missing);
+    }
   }
 }
 
@@ -345,7 +378,7 @@ export async function prepareAttachmentCopy(
   options: AttachmentCopyOptions = {},
 ): Promise<PreparedAttachmentCopy> {
   throwIfAttachmentCancelled(options);
-  await ensureDirectoryForFile(targetPath);
+  await ensureDirectoryForFile(targetPath, options.requiredBaseDirectory);
   const sourceFingerprint = await fingerprintFile(sourcePath);
   const temporaryPath = await newAttachmentTemporaryPath(targetPath);
   let copied = false;

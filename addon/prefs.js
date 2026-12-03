@@ -11,6 +11,8 @@ pref("extensions.zotero.__addonRef__.sourceDir", "");
 pref("extensions.zotero.__addonRef__.extraSourceDirs", "[]");
 pref("extensions.zotero.__addonRef__.readPDFtitle", "nonCJK");
 pref("extensions.zotero.__addonRef__.destDir", "");
+pref("extensions.zotero.__addonRef__.destRelativeToZotero", false);
+pref("extensions.zotero.__addonRef__.relativeDestDir", "");
 pref("extensions.zotero.__addonRef__.autoMove", true);
 pref("extensions.zotero.__addonRef__.autoRecognizeImportedPDF", true);
 pref("extensions.zotero.__addonRef__.autoRenameOnModify", false);

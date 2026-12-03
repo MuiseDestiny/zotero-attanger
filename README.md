@@ -591,6 +591,11 @@ On first start, Attanger converts the old settings once:
 - Zotero does not sync linked files. Sync the File Storage Directory yourself,
   and consider setting **Settings > Advanced > Files and Folders > Linked
   Attachment Base Directory** to it so links also resolve on other computers.
+- In **External Links**, enable **Relative to Zotero’s linked attachment base
+  directory** and choose a subfolder, such as `Zotero/Archives`. Each computer
+  can use its own Zotero base directory. After changing it, future moves use
+  the same subfolder at the new location. Sync or move the existing files
+  before changing the base directory so Zotero can continue to find them.
 - External Links works only in your editable personal library; attachments in
   group libraries are never moved. Outside External Copy mode, **Match
   Attanger Attachment** creates linked attachments, so it also needs My

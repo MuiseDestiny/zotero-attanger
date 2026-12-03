@@ -367,6 +367,194 @@ test("directory pickers use the preferences window, preserve cancellation, and u
   assertNoFileOperations();
 });
 
+test("the relative destination setting stores a subfolder and follows Zotero settings live", async () => {
+  setup({
+    directories: ["/cloud", "/cloud/Attanger", "/other-cloud", "/outside"],
+    prefs: { workMode: "linked" },
+  });
+  await harness.register();
+  const relative = harness.node("relative-destination");
+  const base = harness.node("dest-dir-base");
+  const directory = harness.node("dest-dir");
+  const picker = harness.node("choose-dest-dir");
+  assert.equal(harness.node("relative-destination-setting").hidden, false);
+  assert.equal(relative.checked, false);
+  assert.equal(base.hidden, true);
+  assert.equal(directory.value, "/dest");
+  relative.checked = true;
+  await relative.emit("command");
+  assertStatus("base-unavailable");
+  assert.equal(picker.disabled, true);
+  assert.equal(base.hidden, true);
+
+  Zotero.Prefs.set("baseAttachmentPath", "/cloud");
+  Zotero.Prefs.set("saveRelativeAttachmentPath", true);
+  await harness.settle();
+  assertStatus("missing");
+  assert.equal(picker.disabled, false);
+  assert.equal(base.hidden, false);
+  assert.equal(base.textContent, "/cloud/");
+  assert.equal(directory.value, "");
+  assert.equal(
+    directory.getAttribute("data-l10n-id"),
+    "zoteroattanger-work-mode-relative-directory-placeholder",
+  );
+
+  const alerts = [];
+  Services.prompt = { alert: (...args) => alerts.push(args) };
+  for (const folder of ["/cloud", "/outside", "/cloud/Attanger"]) {
+    harness.pickerResults.push({ path: folder });
+    await picker.emit("command");
+  }
+  assert.equal(alerts.length, 2);
+  assert.equal(
+    alerts[0][2],
+    "zoteroattanger-relative-destination-choose-subdirectory",
+  );
+  assert.equal(harness.pickerCalls[0].displayDirectory, "/cloud");
+  assert.equal(harness.getPref("relativeDestDir"), "Attanger");
+  assert.equal(harness.getPref("destDir"), "/dest");
+  assert.equal(directory.value, "Attanger");
+  assertStatus("ready");
+
+  Zotero.Prefs.set("baseAttachmentPath", "/other-cloud");
+  await harness.settle();
+  assertStatus("ready");
+  assert.equal(base.textContent, "/other-cloud/");
+  assert.equal(directory.value, "Attanger");
+  assert.match(
+    harness.node("rule-preview-value").textContent,
+    /^\/other-cloud\/Attanger\//,
+  );
+  assert.equal(harness.directories.has("/other-cloud/Attanger"), false);
+  await harness.chooseMode("copy");
+  assert.equal(harness.node("relative-destination-setting").hidden, true);
+  assert.equal(base.hidden, true);
+  assert.equal(base.textContent, "");
+  assert.equal(directory.value, "/dest");
+  assert.equal(
+    directory.getAttribute("data-l10n-id"),
+    "zoteroattanger-work-mode-directory-placeholder",
+  );
+  await harness.chooseMode("linked");
+  assert.equal(relative.checked, true);
+  assert.equal(base.textContent, "/other-cloud/");
+  assert.equal(directory.value, "Attanger");
+  assertNoFileOperations();
+});
+
+test("relative destination help sits below the directory picker and describes the checkbox", async () => {
+  setup({ prefs: { workMode: "linked" } });
+  await harness.register();
+  const pickerRow = harness.node("choose-dest-dir").parentElement;
+  const setting = harness.node("relative-destination-setting");
+  const checkbox = harness.node("relative-destination");
+  const help = harness.node("relative-destination-help");
+
+  assert.equal(setting.hidden, false);
+  const siblings = pickerRow.parentElement.children;
+  assert.equal(siblings[siblings.indexOf(pickerRow) + 1], setting);
+  assert.equal(checkbox.getAttribute("aria-describedby"), help.id);
+  assert.equal(help.getAttribute("role"), "img");
+  assert.equal(help.listenerCount("click"), 0);
+
+  await harness.chooseMode("copy");
+  assert.equal(setting.hidden, true);
+  assertNoFileOperations();
+});
+
+test("the relative destination line connects a configured root to the checked option", async () => {
+  setup({ directories: ["/cloud"], prefs: { workMode: "linked" } });
+  Zotero.Prefs.set("baseAttachmentPath", "/cloud");
+  Zotero.Prefs.set("saveRelativeAttachmentPath", true);
+  const field = harness.node("dest-setting");
+  const root = harness.node("dest-dir-base");
+  const checkbox = harness.node("relative-destination");
+  const line = harness.node("relative-destination-connector");
+  const path = line.querySelector("path");
+  let onResize;
+  let disconnected = false;
+  harness.window.ResizeObserver = class {
+    constructor(callback) {
+      onResize = callback;
+    }
+    observe() {}
+    disconnect() {
+      disconnected = true;
+    }
+  };
+  let rootWidth = 140;
+  field.getBoundingClientRect = () => ({ left: 20, top: 10 });
+  root.getBoundingClientRect = () => ({
+    left: 20,
+    width: rootWidth,
+    bottom: 55,
+  });
+  checkbox.getBoundingClientRect = () => ({
+    left: 300,
+    top: 65,
+    width: 170,
+    height: 20,
+  });
+  await harness.register();
+  assert.equal(line.getAttribute("data-active"), null);
+
+  checkbox.checked = true;
+  await checkbox.emit("command");
+  assert.equal(line.getAttribute("data-active"), "true");
+  assert.deepEqual(line.style, {
+    left: "70px",
+    top: "47px",
+    width: "206px",
+    height: "18px",
+  });
+  assert.equal(
+    path.getAttribute("d"),
+    "M 205.5 17.5 H 8.5 Q 0.5 17.5 0.5 9.5 V 0.5",
+  );
+
+  rootWidth = 180;
+  onResize();
+  assert.equal(line.style.left, "90px");
+  assert.equal(line.style.width, "186px");
+  const resizedPath = path.getAttribute("d");
+  checkbox.checked = false;
+  await checkbox.emit("command");
+  assert.equal(line.getAttribute("data-active"), null);
+  assert.equal(path.getAttribute("d"), resizedPath);
+
+  checkbox.checked = true;
+  await checkbox.emit("command");
+  assert.equal(line.getAttribute("data-active"), "true");
+  Zotero.Prefs.set("baseAttachmentPath", "");
+  await harness.settle();
+  assert.equal(line.getAttribute("data-active"), null);
+  await harness.window.emit("unload");
+  assert.equal(disconnected, true);
+  assertNoFileOperations();
+});
+
+test("a folder picker opened for an old Zotero root cannot save a selection", async () => {
+  setup({
+    directories: ["/cloud", "/cloud/Attanger", "/other-cloud"],
+    prefs: { workMode: "linked", destRelativeToZotero: true },
+  });
+  Zotero.Prefs.set("baseAttachmentPath", "/cloud");
+  Zotero.Prefs.set("saveRelativeAttachmentPath", true);
+  await harness.register();
+  const result = deferred();
+  harness.pickerResults.push(result.promise);
+  const picking = harness.node("choose-dest-dir").emit("command");
+  await harness.settle();
+  Zotero.Prefs.set("baseAttachmentPath", "/other-cloud");
+  result.resolve({ path: "/cloud/Attanger" });
+  await picking;
+  await harness.settle();
+  assert.equal(harness.getPref("relativeDestDir"), undefined);
+  assertStatus("missing");
+  assertNoFileOperations();
+});
+
 test("extra download folders are added, deduplicated, rendered, and removed without touching sourceDir", async () => {
   setup({ directories: ["/downloads-2"], prefs: { workMode: "stored" } });
   await harness.register();

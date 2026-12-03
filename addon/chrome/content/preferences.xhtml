@@ -204,6 +204,9 @@
       min-width: 0;
       flex: 1;
     }
+    #work-mode radio[value="copy"] .radio-label {
+      white-space: pre-line;
+    }
     #work-mode .attanger-mode-card > .attanger-pref-note {
       font-size: 0.92em;
     }
@@ -220,6 +223,9 @@
     #zotero-prefpane-__addonRef__ .attanger-field {
       gap: 6px;
       min-width: 0;
+    }
+    #zotero-prefpane-__addonRef__ #dest-setting {
+      position: relative;
     }
     #zotero-prefpane-__addonRef__ .attanger-field-heading {
       align-items: baseline;
@@ -244,6 +250,14 @@
       flex: 1;
       min-width: 0;
       margin: 0;
+    }
+    #zotero-prefpane-__addonRef__ #dest-dir-base {
+      max-width: 50%;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      user-select: text;
+      white-space: nowrap;
     }
     /* Keep "Choose" and "Remove" aligned so the folder inputs line up. */
     #zotero-prefpane-__addonRef__ .attanger-path-row > button {
@@ -273,6 +287,38 @@
     #zotero-prefpane-__addonRef__ .attanger-setting-row > label {
       min-width: 110px;
       color: var(--fill-secondary);
+    }
+    #zotero-prefpane-__addonRef__ #relative-destination-help {
+      flex: 0 0 16px;
+      height: 16px;
+      opacity: 0.65;
+    }
+    #zotero-prefpane-__addonRef__ #relative-destination-setting {
+      justify-content: flex-end;
+    }
+    #zotero-prefpane-__addonRef__ #relative-destination-connector {
+      position: absolute;
+      width: 0;
+      height: 0;
+      opacity: 0.25;
+      pointer-events: none;
+    }
+    #zotero-prefpane-__addonRef__ #relative-destination-connector path {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 1;
+      visibility: hidden;
+      transition: stroke-dashoffset 200ms ease-in-out, visibility 0s linear 200ms;
+    }
+    #zotero-prefpane-__addonRef__ #relative-destination-connector[data-active] path {
+      stroke-dashoffset: 0;
+      visibility: visible;
+      transition-delay: 0s;
+    }
+    #zotero-prefpane-__addonRef__ #relative-destination-help svg {
+      pointer-events: none;
+    }
+    #zotero-prefpane-__addonRef__ #relative-destination-help:hover {
+      opacity: 1;
     }
     /* Option groups read as labelled lists, not nested boxes. */
     #zotero-prefpane-__addonRef__ .attanger-group {
@@ -439,6 +485,16 @@
       #zotero-prefpane-__addonRef__ .attanger-path-row input {
         flex-basis: 100%;
       }
+      #zotero-prefpane-__addonRef__ #dest-dir-base {
+        flex-basis: 100%;
+        max-width: 100%;
+      }
+      #zotero-prefpane-__addonRef__ #dest-dir-base:not([hidden]) + #dest-dir {
+        flex-basis: 0;
+      }
+      #zotero-prefpane-__addonRef__ #relative-destination-connector {
+        display: none;
+      }
     }
     @media (prefers-reduced-motion: reduce) {
       #zotero-prefpane-__addonRef__ * {
@@ -546,18 +602,62 @@
           ></label>
         </hbox>
         <hbox align="center" class="attanger-path-row">
+          <html:span id="dest-dir-base" hidden="true"></html:span>
           <html:input
             id="dest-dir"
             type="text"
             readonly="true"
             flex="1"
             aria-labelledby="dest-dir-label"
-            aria-describedby="work-mode-status-detail"
+            aria-describedby="dest-dir-base work-mode-status-detail"
             data-l10n-id="work-mode-directory-placeholder"
-            preference="extensions.zotero.__addonRef__.destDir"
           ></html:input>
           <button id="choose-dest-dir" data-l10n-id="choose-dir"></button>
         </hbox>
+        <hbox
+          id="relative-destination-setting"
+          class="attanger-setting-row"
+          data-work-mode="linked"
+          hidden="true"
+        >
+          <checkbox
+            id="relative-destination"
+            native="true"
+            aria-describedby="relative-destination-help"
+            data-l10n-id="work-mode-relative-destination"
+          />
+          <hbox
+            id="relative-destination-help"
+            align="center"
+            role="img"
+            data-l10n-id="work-mode-relative-destination-help"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-circle-question-mark-icon lucide-circle-question-mark"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <path d="M12 17h.01" />
+            </svg>
+          </hbox>
+        </hbox>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          id="relative-destination-connector"
+          aria-hidden="true"
+        >
+          <path pathLength="1" fill="none" stroke="currentColor" />
+        </svg>
       </vbox>
       <hbox
         id="work-mode-status"
