@@ -18,6 +18,8 @@ import {
   AttachmentOperationCancelled,
   copyAttachmentFile,
   type FileFingerprint,
+  attachmentFileStat,
+  fingerprintFile,
   fingerprintMatches,
   hasAttachmentFileReferences,
   isWithinAttachmentDirectory,
@@ -56,6 +58,9 @@ import {
 } from "./attachmentDestination";
 import { getConfiguredSourceDirs } from "../utils/sourceDirs";
 import { createLinkedReplacementForStoredAttachment } from "./attachmentConversions";
+import { getRecentDownloads, type RecentDownload } from "./recentDownloads";
+import { pickRecentDownloads } from "./recentDownloadPicker";
+import { getDownloadAnchor } from "./recentDownloadAnchor";
 import {
   registerContextMenu,
   usesOfficialContextMenus,
@@ -91,14 +96,24 @@ function getShortcutHint(shortcutPref: string) {
  */
 let selectedCollection: Zotero.Collection | undefined;
 
-function getSelectedCollectionCompat() {
-  const pane = ZoteroPane as typeof ZoteroPane & {
+function getSelectedCollectionCompat(zoteroPane = ZoteroPane) {
+  const pane = zoteroPane as typeof ZoteroPane & {
     getSelectedCollections?: () => Zotero.Collection[];
   };
   if (pane.getSelectedCollections) {
     return pane.getSelectedCollections()[0];
   }
   return pane.getSelectedCollection() as Zotero.Collection | undefined;
+}
+
+type AttachNewFileWindow = Window & { ZoteroPane?: typeof ZoteroPane };
+
+function getAttachNewFileWindow(event?: Event): AttachNewFileWindow {
+  const source = (
+    (event?.target as Node | null)?.ownerDocument?.defaultView ??
+    (event as UIEvent | undefined)?.view
+  ) as AttachNewFileWindow | null;
+  return source?.ZoteroPane ? source : window;
 }
 
 /** 正在被 moveFile 处理的源文件路径集合，防止并发重复调用 */
@@ -133,6 +148,8 @@ export default class Menu {
   private pendingCopyItemIDs = new Set<number>();
   private reportedCopyProblems = new Map<number, string>();
   private disposed = false;
+  private downloadPickerLifetime = new window.AbortController();
+  private activeDownloadPickers = new Set<Window>();
   // Context-menu registrations; on Zotero 11 these live in Zotero.MenuManager
   // and are not removed by ztoolkit.Menu.unregisterAll().
   private contextMenus: ContextMenuHandle[] = [];
@@ -181,6 +198,7 @@ export default class Menu {
   public dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.downloadPickerLifetime.abort();
     for (const menu of this.contextMenus.splice(0)) menu.dispose();
     this.itemMenu = undefined;
     this.buildItemMenu = undefined;
@@ -670,20 +688,48 @@ export default class Menu {
   }
 
   private register() {
-    const attachNewFileCallback = async () => {
+    const attachFromDownloads = async (
+      owner: AttachNewFileWindow,
+      options: NewAttachmentTarget,
+      title: string,
+    ) => {
+      const signal = this.downloadPickerLifetime.signal;
+      const ask = getPref("confirmAttachNewFile") === true;
+      if (signal.aborted || owner.closed || this.activeDownloadPickers.has(owner)) {
+        return;
+      }
+      if (ask) this.activeDownloadPickers.add(owner);
+      try {
+        await attachNewFile(options, owner, title, ask, signal);
+      } catch (error) {
+        ztoolkit.log("Attach New File failed", error);
+        if (!signal.aborted && !owner.closed) {
+          showMoveMessage(getString("attach-picker-error"));
+        }
+      } finally {
+        if (ask) this.activeDownloadPickers.delete(owner);
+      }
+    };
+    const attachNewFileCallback = async (event?: Event) => {
       // 与菜单项的 getVisibility 条件保持一致，快捷键触发时同样需要校验
-      const item = ZoteroPane.getSelectedItems()[0];
-      if (!item || !item.isTopLevelItem() || !item.isRegularItem()) {
+      const owner = getAttachNewFileWindow(event);
+      const items = (owner.ZoteroPane ?? ZoteroPane).getSelectedItems();
+      const item = items[0];
+      if (items.length !== 1 || !item.isTopLevelItem() || !item.isRegularItem()) {
         ztoolkit.log(
           "attachNewFile skipped: no top-level regular item selected",
         );
         return;
       }
-      await attachNewFile({
-        libraryID: item.libraryID,
-        parentItemID: item.id,
-        collections: undefined,
-      });
+      await attachFromDownloads(
+        owner,
+        {
+          libraryID: item.libraryID,
+          parentItemID: item.id,
+          collections: undefined,
+        },
+        item.getDisplayTitle(),
+      );
     };
 
     const renameMoveAttachmentCallback = () =>
@@ -792,9 +838,7 @@ export default class Menu {
               items[0].isRegularItem()
             );
           },
-          commandListener: async () => {
-            await attachNewFileCallback();
-          },
+          commandListener: attachNewFileCallback,
         },
         // 重命名并移动
         {
@@ -929,9 +973,7 @@ export default class Menu {
     //     await attachNewFileCallback();
     //   },
     // });
-    registerShortcut("attachNewFile.shortcut", async () => {
-      await attachNewFileCallback();
-    });
+    registerShortcut("attachNewFile.shortcut", attachNewFileCallback);
     // 重命名附件
     registerShortcut("renameAttachment.shortcut", async () => {
       await renameAttachmentCallback();
@@ -953,14 +995,19 @@ export default class Menu {
       getVisibility: () => {
         return ZoteroPane.getCollectionTreeRow()?.isCollection();
       },
-      commandListener: async (_ev) => {
-        const collection = getSelectedCollectionCompat();
+      commandListener: async (event) => {
+        const owner = getAttachNewFileWindow(event);
+        const collection = getSelectedCollectionCompat(owner.ZoteroPane);
         if (!collection) return;
-        await attachNewFile({
-          libraryID: collection.libraryID,
-          parentItemID: undefined,
-          collections: [collection.id],
-        });
+        await attachFromDownloads(
+          owner,
+          {
+            libraryID: collection.libraryID,
+            parentItemID: undefined,
+            collections: [collection.id],
+          },
+          collection.name,
+        );
       },
     });
     this.contextMenus.push(collectionMenu);
@@ -1696,36 +1743,6 @@ async function openUsing(fileHandler: string, fileType = "pdf") {
   Zotero.Prefs.set(`fileHandler.${fileType}`, _fileHandler);
 }
 
-/**
- * Get the last modified file from directory
- * @param  {string} path Path to directory
- * @return {string}      Path to last modified file in folder or undefined.
- */
-function getLastFileInFolder(paths: string | string[]) {
-  let lastmod: { lastModifiedTime: number; path?: string } = {
-    lastModifiedTime: 0,
-  };
-  for (const path of typeof paths === "string" ? [paths] : paths) {
-    const dir = Zotero.File.pathToFile(path);
-    const files = dir.directoryEntries;
-    while (files.hasMoreElements()) {
-      // get next file
-      const file = files
-        .getNext()
-        .QueryInterface(Components.interfaces.nsIFile);
-      // skip if directory, hidden file or certain file types
-      if (file.isDirectory() || file.isHidden()) {
-        continue;
-      }
-      // check modification time
-      if (file.isFile() && file.lastModifiedTime > lastmod.lastModifiedTime) {
-        lastmod = file;
-      }
-    }
-  }
-  return lastmod.path;
-}
-
 function getRuleList(prefName: string) {
   return ((getPref(prefName) as string) || "").split(/,\s*/).filter(Boolean);
 }
@@ -2449,67 +2466,181 @@ async function removeMovedSource(
   }
 }
 
-async function attachNewFile(options: {
+type NewAttachmentTarget = {
   libraryID: number;
   parentItemID: number | undefined;
   collections: number[] | undefined;
-}) {
-  const sourceDirs = await getSourceDirs();
-  if (!sourceDirs.length) return;
-  const path = getLastFileInFolder(sourceDirs);
-  if (!path) {
-    new ztoolkit.ProgressWindow(config.addonName)
-      .createLine({ text: "No File Found", type: "default" })
-      .show();
-  } else {
-    const attItem = await runAttachmentOperation(async () => {
-      let fingerprint: FileFingerprint | undefined;
-      if (/\.pdf$/i.test(path) && options.parentItemID) {
-        const parent = await Zotero.Items.getAsync(options.parentItemID);
-        if (!parent || parent.deleted || !canEditAttachment(parent)) return;
-        const cache = createAttachmentFingerprintCache();
-        fingerprint = await fingerprintForMatching(path, cache);
-        if (!fingerprint) {
-          showAttachmentMatchMessage("attachment-file-unverified", {
-            title: PathUtils.filename(path),
-          });
-          return;
-        }
-        if (
-          await findDuplicatePDFAttachment(
-            parent,
-            path,
-            cache,
-            canReadPDFForItem(parent)
-              ? createPDFIdentityCache(
-                  getPDFData,
-                  getPDFFulltext,
-                  getPDFVisualIdentity,
-                )
-              : undefined,
-          )
-        ) {
-          showAttachmentMatchMessage("attachment-duplicate-skipped", {
-            title: PathUtils.filename(path),
-          });
-          return;
-        }
-        const verified = await fingerprintForMatching(path, cache);
-        if (!verified || !matchingFileContent(verified, fingerprint)) return;
+};
+
+async function attachNewFile(
+  options: NewAttachmentTarget,
+  owner: AttachNewFileWindow,
+  title: string,
+  ask: boolean,
+  signal: AbortSignal,
+) {
+  const isActive = () => !signal.aborted && !owner.closed;
+  const sourceDirs = await getSourceDirs(owner);
+  if (!isActive() || !sourceDirs.length) return;
+  const files = getRecentDownloads(sourceDirs, !ask);
+  if (!files.length) {
+    showMoveMessage(getString("attach-picker-empty"));
+    return;
+  }
+  const selected = ask
+    ? await pickRecentDownloads(
+        owner,
+        files,
+        title,
+        signal,
+        () => {
+          const pane = owner.ZoteroPane ?? ZoteroPane;
+          if (options.parentItemID) {
+            return getDownloadAnchor(owner.document, pane, {
+              itemID: options.parentItemID,
+            });
+          }
+          const collectionID = options.collections?.[0];
+          if (collectionID) {
+            return getDownloadAnchor(owner.document, pane, { collectionID });
+          }
+        },
+      )
+    : files;
+  if (!isActive() || !selected.length) return;
+
+  const imported: Zotero.Item[] = [];
+  for (const file of selected) {
+    if (!isActive()) break;
+    try {
+      const result = await runAttachmentOperation(() =>
+        importRecentDownload(file, options, owner, ask, isActive),
+      );
+      if (result.item) {
+        imported.push(result.item);
+      } else if (result.message && selected.length === 1 && isActive()) {
+        showAttachmentMatchMessage(result.message, {
+          title: PathUtils.filename(file.path),
+        });
       }
-      const attachment = await Zotero.Attachments.importFromFile({
-        file: path,
-        ...options,
-      });
-      await removeSourceFile(path, fingerprint);
-      return attachment;
-    });
-    if (!attItem) return;
-    showAttachmentItem(attItem);
-    if (!attItem.parentItemID) {
-      Zotero.RecognizeDocument.recognizeItems([attItem]);
+    } catch (error) {
+      ztoolkit.log("Cannot attach download", file.path, error);
+      if (selected.length === 1 && isActive()) {
+        showAttachmentMatchMessage("attach-picker-file-error", {
+          title: PathUtils.filename(file.path),
+        });
+      }
     }
   }
+  if (!isActive()) return;
+  if (selected.length > 1) {
+    showMoveMessage(
+      getString("attach-picker-result", {
+        args: {
+          attached: imported.length,
+          skipped: selected.length - imported.length,
+        },
+      }),
+    );
+  } else if (imported[0]) {
+    showAttachmentItem(imported[0]);
+  }
+  const standalone = imported.filter((item) => !item.parentItemID);
+  if (standalone.length) {
+    void Promise.resolve(Zotero.RecognizeDocument.recognizeItems(standalone)).catch(
+      (error) => ztoolkit.log("Cannot recognize attached downloads", error),
+    );
+  }
+}
+
+async function importRecentDownload(
+  file: RecentDownload,
+  options: NewAttachmentTarget,
+  owner: AttachNewFileWindow,
+  confirmSnapshot: boolean,
+  isActive: () => boolean,
+): Promise<{ item?: Zotero.Item; message?: string }> {
+  if (!isActive()) return {};
+  const { path } = file;
+  const unverified = { message: "attachment-file-unverified" };
+  const library = Zotero.Libraries.get(options.libraryID);
+  if (!library || !library.editable || !library.filesEditable) return {};
+  const parent = options.parentItemID
+    ? await Zotero.Items.getAsync(options.parentItemID)
+    : undefined;
+  if (
+    options.parentItemID &&
+    (!parent || parent.deleted || !canEditAttachment(parent))
+  ) {
+    return {};
+  }
+  if (
+    options.collections?.some((id) => {
+      const collection = Zotero.Collections.get(id);
+      return (
+        !collection ||
+        collection.deleted ||
+        collection.libraryID !== options.libraryID
+      );
+    })
+  ) {
+    return {};
+  }
+
+  const matchesSnapshot = (current: { size: number; modified: number }) =>
+    file.size === current.size && file.modified === current.modified;
+  if (confirmSnapshot) {
+    try {
+      if (!matchesSnapshot(await attachmentFileStat(path))) {
+        return { message: "attach-picker-file-changed" };
+      }
+    } catch (error) {
+      ztoolkit.log("Download changed or disappeared", path, error);
+      return { message: "attach-picker-file-changed" };
+    }
+  }
+  const pane = owner.ZoteroPane ?? ZoteroPane;
+  const shouldDelete = () =>
+    options.libraryID === Zotero.Libraries.userLibraryID &&
+    pane.getSelectedLibraryID() === options.libraryID &&
+    Boolean(getPref("deleteSourceAfterImport"));
+  let fingerprint: FileFingerprint | undefined;
+  if (parent && /\.pdf$/i.test(path)) {
+    const cache = createAttachmentFingerprintCache();
+    fingerprint = await fingerprintForMatching(path, cache);
+    if (!fingerprint || (confirmSnapshot && !matchesSnapshot(fingerprint))) {
+      return unverified;
+    }
+    if (
+      await findDuplicatePDFAttachment(
+        parent,
+        path,
+        cache,
+        canReadPDFForItem(parent)
+          ? createPDFIdentityCache(getPDFData, getPDFFulltext, getPDFVisualIdentity)
+          : undefined,
+      )
+    ) {
+      return { message: "attachment-duplicate-skipped" };
+    }
+    const verified = await fingerprintForMatching(path, cache);
+    if (
+      !verified ||
+      !matchingFileContent(verified, fingerprint) ||
+      (confirmSnapshot && !matchesSnapshot(verified))
+    ) {
+      return unverified;
+    }
+  } else if (confirmSnapshot && shouldDelete()) {
+    fingerprint = await fingerprintFile(path);
+    if (!matchesSnapshot(fingerprint)) return unverified;
+  }
+  if (!isActive() || parent?.deleted) return {};
+  const item = await Zotero.Attachments.importFromFile({ file: path, ...options });
+  if (isActive() && shouldDelete() && (!confirmSnapshot || fingerprint)) {
+    await removeSourceFile(path, fingerprint, pane);
+  }
+  return { item };
 }
 
 function showAttachmentMatchMessage(
@@ -2528,9 +2659,13 @@ function showAttachmentMatchMessage(
  * Source-folder inputs are deleted after a successful import, as in earlier
  * versions, so "Attach New File" does not keep picking the same newest file.
  */
-async function removeSourceFile(path: string, expected?: FileFingerprint) {
+async function removeSourceFile(
+  path: string,
+  expected?: FileFingerprint,
+  pane = ZoteroPane,
+) {
   if (!getPref("deleteSourceAfterImport")) return;
-  if (ZoteroPane.getSelectedLibraryID() != Zotero.Libraries.userLibraryID) {
+  if (pane.getSelectedLibraryID() != Zotero.Libraries.userLibraryID) {
     return;
   }
   try {
@@ -2772,17 +2907,22 @@ async function removeEmptyFolder(path: string | nsIFile) {
  * Existing download folders in their configured order. When none exists,
  * fall back to the old picker prompt for the primary folder.
  */
-async function getSourceDirs() {
+async function getSourceDirs(owner: Window = window) {
   const dirs: string[] = [];
   for (const dir of getConfiguredSourceDirs()) {
     if (await pathExists(dir, "directory")) dirs.push(dir);
   }
   if (dirs.length) return dirs;
-  const dir = await checkDir("sourceDir", "source path");
+  const dir = await checkDir("sourceDir", "source path", false, owner);
   return typeof dir === "string" ? [dir] : [];
 }
 
-async function checkDir(prefName: string, prefDisplay: string, silent = false) {
+async function checkDir(
+  prefName: string,
+  prefDisplay: string,
+  silent = false,
+  owner: Window = window,
+) {
   let dir = getPref(prefName);
   if (typeof dir !== "string" || !(await pathExists(dir, "directory"))) {
     if (silent) {
@@ -2794,10 +2934,10 @@ async function checkDir(prefName: string, prefDisplay: string, silent = false) {
         .show();
       return false;
     }
-    // @ts-ignore window
-    const fp = new window.FilePicker();
+    // @ts-ignore Zotero adds FilePicker to its main windows.
+    const fp = new owner.FilePicker();
 
-    fp.init(window, `Select ${prefDisplay}`, fp.modeGetFolder);
+    fp.init(owner, `Select ${prefDisplay}`, fp.modeGetFolder);
     fp.appendFilters(fp.filterAll);
     if ((await fp.show()) != fp.returnOK) {
       return false;

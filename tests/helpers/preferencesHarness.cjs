@@ -86,6 +86,21 @@ class MockElement extends MockEventTarget {
     return this.getAttribute("id") || "";
   }
 
+  get localName() {
+    return this.tagName;
+  }
+
+  get isConnected() {
+    return (
+      this === this.ownerDocument.root ||
+      Boolean(this.parentElement?.isConnected)
+    );
+  }
+
+  set id(value) {
+    this.setAttribute("id", value);
+  }
+
   getBoundingClientRect() {
     return { left: 0, top: 0, width: 0, height: 0, bottom: 0 };
   }
@@ -141,12 +156,23 @@ class MockElement extends MockEventTarget {
     return null;
   }
 
+  contains(element) {
+    for (let current = element; current; current = current.parentElement) {
+      if (current === this) return true;
+    }
+    return false;
+  }
+
   focus() {
     this.ownerDocument.activeElement = this;
   }
 
   append(...children) {
     for (const child of children) {
+      if (child.tagName === "#fragment") {
+        this.append(...child.children);
+        continue;
+      }
       child.parentElement = this;
       this.children.push(child);
     }
@@ -156,10 +182,17 @@ class MockElement extends MockEventTarget {
     this.children = [];
     this.append(...children);
   }
+
+  remove() {
+    if (!this.parentElement) return;
+    const siblings = this.parentElement.children;
+    siblings.splice(siblings.indexOf(this), 1);
+    this.parentElement = null;
+  }
 }
 
 // Read the actual settings controls; styling and localization are not DOM stubs.
-function createDocument() {
+function createDocument(filename = "addon/chrome/content/preferences.xhtml") {
   const document = {
     activeElement: null,
     createXULElement(tagName) {
@@ -167,6 +200,12 @@ function createDocument() {
     },
     createElementNS(_namespace, tagName) {
       return new MockElement(tagName, {}, document);
+    },
+    createDocumentFragment() {
+      return new MockElement("#fragment", {}, document);
+    },
+    getElementById(id) {
+      return this.querySelector(`#${id}`);
     },
     querySelector(selector) {
       return this.root.querySelector(selector);
@@ -178,7 +217,7 @@ function createDocument() {
   document.root = new MockElement("document", {}, document);
   const stack = [document.root];
   const source = fs
-    .readFileSync("addon/chrome/content/preferences.xhtml", "utf8")
+    .readFileSync(filename, "utf8")
     .replace(/<html:style>[\s\S]*?<\/html:style>/g, "")
     .replace(/<!--[\s\S]*?-->/g, "");
   for (const token of source.matchAll(/<([^>]+)>/g)) {
@@ -186,7 +225,7 @@ function createDocument() {
       stack.pop();
       continue;
     }
-    if (token[1].startsWith("!")) continue;
+    if (/^[!?]/.test(token[1])) continue;
     const tagName = token[1].match(/^[^\s/]+/)[0].replace(/^.*:/, "");
     const attributes = {};
     for (const match of token[1].matchAll(/([\w:-]+)="([^"]*)"/g)) {
@@ -200,6 +239,12 @@ function createDocument() {
     element.parentElement.children.push(element);
     if (!token[1].endsWith("/")) stack.push(element);
   }
+  document.documentElement = document.root.children[0];
+  return document;
+}
+
+function createPreferencesDocument() {
+  const document = createDocument();
   const search = new MockElement("input", { id: "prefs-search" }, document);
   search.parentElement = document.root;
   document.root.children.push(search);
@@ -363,7 +408,7 @@ function createPreferencesHarness(options = {}) {
     const window = new MockEventTarget();
     window.setTimeout = harness.clock.setTimeout.bind(harness.clock);
     window.clearTimeout = harness.clock.clearTimeout.bind(harness.clock);
-    window.document = createDocument();
+    window.document = createPreferencesDocument();
     window.document.defaultView = window;
     window.FilePicker = class {
       constructor() {
@@ -459,4 +504,10 @@ function createPreferencesHarness(options = {}) {
   return harness;
 }
 
-module.exports = { createPreferencesHarness, deferred, PREF_PREFIX };
+module.exports = {
+  createDocument,
+  createPreferencesHarness,
+  deferred,
+  MockEventTarget,
+  PREF_PREFIX,
+};

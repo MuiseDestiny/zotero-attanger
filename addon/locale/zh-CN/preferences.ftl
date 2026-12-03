@@ -182,6 +182,8 @@ add-source-dir =
 remove-source-dir =
     .label = 移除
 source-directory-note = “附加新文件”取所有文件夹中最新的文件，“匹配附件”会依次查找。
+confirm-attach-new-file =
+    .label = 附加新文件前询问
 
 automatic-processing-title = 自动处理
 more-settings-summary = PDF 识别、编辑后重命名、命名例外

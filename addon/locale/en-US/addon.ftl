@@ -1,5 +1,17 @@
 attachment-manager = Attachment Manager
 attach-new-file = Attach New File
+attach-picker-target = To { $target }
+attach-picker-recent = Recent files
+attach-picker-order = Newest modified first
+attach-picker-more = Show { $count } more
+attach-picker-cancel = Cancel
+attach-picker-accept = Attach
+attach-picker-selected = Selected: { $count }
+attach-picker-empty = No files found in the download folders.
+attach-picker-error = Could not open the download picker.
+attach-picker-file-error = Could not attach { $title }.
+attach-picker-file-changed = Skipped { $title } because it changed or is no longer available.
+attach-picker-result = Attached: { $attached }. Skipped or failed: { $skipped }.
 rename-move-attachment = Rename and Move Attachment
 rename-copy-attachment = Rename and Copy Attachment
 match-attachment = Match Attachment

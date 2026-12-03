@@ -15,7 +15,10 @@ export function getShortcutText(prefKey: string) {
   return typeof shortcut === "string" ? shortcut.trim() : "";
 }
 
-export function registerShortcut(prefKey: string, callback: Function) {
+export function registerShortcut(
+  prefKey: string,
+  callback: (event: KeyboardEvent) => void | Promise<void>,
+) {
   ztoolkit.Keyboard.register(async (ev, options) => {
     if (!options.keyboard) return;
     if (!isShortcutEnabled(prefKey)) return;
@@ -29,7 +32,7 @@ export function registerShortcut(prefKey: string, callback: Function) {
     const _shortcutString = shortcutString.slice(0, -1) + shortcutString.slice(-1)[0].toUpperCase()
     if (options.keyboard.equals(shortcutString) || options.keyboard.equals(_shortcutString)) {
       ztoolkit.log(shortcutString)
-      callback();
+      await callback(ev);
     }
   })
 }

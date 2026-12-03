@@ -9,6 +9,7 @@ pref("extensions.zotero.__addonRef__.slashAsSubfolderDelimiter", true);
 pref("extensions.zotero.__addonRef__.sourceDir", "");
 // Additional download folders as a JSON string array; sourceDir stays primary.
 pref("extensions.zotero.__addonRef__.extraSourceDirs", "[]");
+pref("extensions.zotero.__addonRef__.confirmAttachNewFile", false);
 pref("extensions.zotero.__addonRef__.readPDFtitle", "nonCJK");
 pref("extensions.zotero.__addonRef__.destDir", "");
 pref("extensions.zotero.__addonRef__.destRelativeToZotero", false);

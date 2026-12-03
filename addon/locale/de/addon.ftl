@@ -1,5 +1,17 @@
 attachment-manager = Anhang-Manager
 attach-new-file = Neue Datei anhängen
+attach-picker-target = Anhängen an { $target }
+attach-picker-recent = Neueste Dateien
+attach-picker-order = Zuletzt geändert zuerst
+attach-picker-more = Weitere Dateien anzeigen ({ $count })
+attach-picker-cancel = Abbrechen
+attach-picker-accept = Anhängen
+attach-picker-selected = Ausgewählt: { $count }
+attach-picker-empty = Keine Dateien in den Download-Ordnern gefunden.
+attach-picker-error = Die Dateiauswahl konnte nicht geöffnet werden.
+attach-picker-file-error = { $title } konnte nicht angehängt werden.
+attach-picker-file-changed = { $title } wurde geändert oder ist nicht mehr verfügbar und wurde übersprungen.
+attach-picker-result = Angehängt: { $attached }. Übersprungen oder fehlgeschlagen: { $skipped }.
 rename-move-attachment = Anhang umbenennen und verschieben
 rename-copy-attachment = Anhang umbenennen und kopieren
 match-attachment = Anhang zuordnen
