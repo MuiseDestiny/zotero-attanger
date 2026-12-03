@@ -108,7 +108,10 @@ const AUTOMATIC_LINKED_ATTACHMENT_IGNORE_MS = 30_000;
 let nativeStoredConversionsInFlight = 0;
 const CJK_RE =
   /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
-type ItemModifyData = Record<number, { changed?: Record<string, unknown> }>;
+type ItemModifyData = Record<
+  number,
+  { changed?: Record<string, unknown>; skipRenameFile?: boolean }
+>;
 
 export default class Menu {
   private notifierID?: string;
@@ -147,6 +150,7 @@ export default class Menu {
           this.queueAddedItems(ids);
         }
         if (type == "item" && event == "modify") {
+          skipNativeRenameForTimestampUpdates(ids, extraData);
           this.queueLinkedAttachmentRenameOnModify(ids, extraData);
           this.queueExternalCopyUpdates(ids);
         }
@@ -2928,6 +2932,26 @@ function unregisterNotify(notifyID: string) {
   Zotero.Notifier.unregisterObserver(notifyID);
 }
 
+function skipNativeRenameForTimestampUpdates(
+  ids: string[] | number[],
+  extraData: ItemModifyData,
+) {
+  if (getPref("syncAttachmentTitle") !== true) return;
+  for (const id of ids) {
+    const data = extraData?.[Number(id)];
+    if (
+      data?.changed &&
+      "dateModified" in data.changed &&
+      Object.keys(data.changed).length === 1 &&
+      Zotero.Items.get(Number(id))?.isRegularItem()
+    ) {
+      // Zotero's metadata rename observer can reset the title even when the
+      // filename is unchanged. A reading timestamp is not a metadata edit.
+      data.skipRenameFile = true;
+    }
+  }
+}
+
 export function registerNotify(
   types: _ZoteroTypes.Notifier.Type[],
   onNotify: _ZoteroTypes.Notifier.Notify,
@@ -2942,6 +2966,12 @@ export function registerNotify(
     },
   };
 
-  const notifyID = Zotero.Notifier.registerObserver(callback, types);
+  // Run before Zotero's native autoRenameFileFromParent observer (150).
+  const notifyID = Zotero.Notifier.registerObserver(
+    callback,
+    types,
+    "attanger",
+    100,
+  );
   return notifyID;
 }

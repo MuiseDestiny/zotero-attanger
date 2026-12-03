@@ -194,6 +194,38 @@ for (const command of ["rename-move-attachment", "rename-attachment"]) {
   });
 }
 
+test("native renaming ignores reading timestamps when Attanger syncs attachment titles", async () => {
+  harness = createHarness({ prefs: { syncAttachmentTitle: true } });
+  const parent = createRegularItem(harness, { id: 40 });
+  const secondParent = createRegularItem(harness, { id: 41 });
+  const attachment = createAttachment(harness, { id: 42, parent });
+  const seen = [];
+  Zotero.Notifier.registerObserver(
+    { notify: (_event, _type, _ids, data) => seen.push(data) },
+    ["item"],
+    "autoRenameFileFromParent",
+    150,
+  );
+  const menu = new harness.module.default();
+
+  const timestampChange = { dateModified: "2026-12-03 09:00:00" };
+  await harness.notify("modify", [parent.id, secondParent.id, attachment.id], {
+    [parent.id]: { changed: timestampChange },
+    [secondParent.id]: { changed: { ...timestampChange, title: "Old title" } },
+    [attachment.id]: { changed: timestampChange },
+  });
+  assert.equal(seen[0][parent.id].skipRenameFile, true);
+  assert.equal(seen[0][secondParent.id].skipRenameFile, undefined);
+  assert.equal(seen[0][attachment.id].skipRenameFile, undefined);
+
+  harness.setPref("syncAttachmentTitle", false);
+  await harness.notify("modify", [parent.id], {
+    [parent.id]: { changed: timestampChange },
+  });
+  assert.equal(seen[1][parent.id].skipRenameFile, undefined);
+  menu.dispose();
+});
+
 test("opening and closing a linked PDF does not schedule a rename for its reading state", async () => {
   harness = createHarness({
     baseName: "would-rename",

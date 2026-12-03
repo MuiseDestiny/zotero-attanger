@@ -879,9 +879,13 @@ function createHarness(options = {}) {
       }),
     },
     Notifier: {
-      registerObserver: (observer) => {
+      registerObserver: (observer, types, _name, priority = 100) => {
         const id = `observer-${nextObserverID++}`;
-        observers.set(id, observer);
+        observers.set(id, {
+          notify: observer.notify.bind(observer),
+          types,
+          priority,
+        });
         return id;
       },
       unregisterObserver: (id) => {
@@ -975,8 +979,13 @@ function createHarness(options = {}) {
     fileContents.set(filePath, Buffer.from(content));
   };
   harness.notify = async (event, ids, extraData = {}, type = "item") => {
-    for (const observer of [...observers.values()]) {
-      await observer.notify(event, type, ids, extraData);
+    const listeners = [...observers.values()].sort(
+      (a, b) => a.priority - b.priority,
+    );
+    for (const { notify, types } of listeners) {
+      if (!types || types.includes(type)) {
+        await notify(event, type, ids, extraData);
+      }
     }
   };
   harness.cleanup = () => {
