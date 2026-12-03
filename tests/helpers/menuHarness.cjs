@@ -333,8 +333,8 @@ function createHarness(options = {}) {
       this.parentItem = this.parentItemID
         ? items.get(this.parentItemID)
         : undefined;
-      if (json.path) this.currentPath = json.path;
       this.attachmentLinkMode = json.linkMode === "imported_file" ? 0 : 2;
+      if (json.path) this.attachmentPath = json.path;
       this.fields.title = json.title || path.posix.basename(json.path || "");
       if (json.note) this.note = json.note;
       if (json.tags) this.tags = json.tags;
@@ -438,7 +438,9 @@ function createHarness(options = {}) {
     }
 
     set attachmentPath(value) {
-      this.currentPath = value;
+      this.currentPath = this.isLinkedFileAttachment()
+        ? Zotero.Attachments.getBaseDirectoryRelativePath(value)
+        : value;
     }
 
     async fileExists() {
@@ -447,13 +449,13 @@ function createHarness(options = {}) {
 
     async relinkAttachmentFile(filePath) {
       calls.relink.push([this.id, filePath]);
-      this.currentPath = filePath;
+      this.attachmentPath = filePath;
       await this.saveTx();
       return true;
     }
 
     async getFilePathAsync() {
-      return this.currentPath;
+      return Zotero.Attachments.resolveRelativePath(this.currentPath);
     }
 
     async renameAttachmentFile(newName) {
@@ -595,6 +597,15 @@ function createHarness(options = {}) {
   };
   global.IOUtils = {
     exists: async (value) => files.has(value) || directories.has(value),
+    makeDirectory: async (value, options = {}) => {
+      if (
+        options.createAncestors === false &&
+        !directories.has(path.posix.dirname(value))
+      ) {
+        throw new Error("Parent directory is missing");
+      }
+      directories.add(value);
+    },
     stat: async (filePath) => {
       calls.stat.push(filePath);
       if (options.ioStat) return options.ioStat(filePath, harness);
@@ -734,10 +745,35 @@ function createHarness(options = {}) {
   };
   global.Zotero = {
     Attachments: {
+      BASE_PATH_PLACEHOLDER: "attachments:",
       LINK_MODE_IMPORTED_FILE: 0,
       LINK_MODE_IMPORTED_URL: 1,
       LINK_MODE_LINKED_FILE: 2,
       LINK_MODE_LINKED_URL: 3,
+      getBaseDirectoryRelativePath(filePath) {
+        const base = prefs.get("baseAttachmentPath");
+        if (
+          !base ||
+          !prefs.get("saveRelativeAttachmentPath") ||
+          !path.posix.isAbsolute(filePath)
+        ) {
+          return filePath;
+        }
+        const relative = path.posix.relative(base, filePath);
+        return relative && !relative.startsWith("../") && relative !== ".."
+          ? this.BASE_PATH_PLACEHOLDER + relative
+          : filePath;
+      },
+      resolveRelativePath(filePath) {
+        if (!filePath?.startsWith(this.BASE_PATH_PLACEHOLDER)) return filePath;
+        const base = prefs.get("baseAttachmentPath");
+        return base
+          ? path.posix.join(
+              base,
+              filePath.slice(this.BASE_PATH_PLACEHOLDER.length),
+            )
+          : false;
+      },
       getFileBaseNameFromItem: (item, namingOptions) =>
         options.formatFilename?.(item, namingOptions) ??
         (options.baseName || item.fileBaseName || "renamed"),
@@ -1114,7 +1150,7 @@ function createAttachment(harness, options = {}) {
     },
     async getFilePathAsync() {
       calls.pathReads++;
-      return currentPath;
+      return Zotero.Attachments.resolveRelativePath(currentPath);
     },
     getDisplayTitle() {
       return title;
@@ -1184,7 +1220,7 @@ function createAttachment(harness, options = {}) {
       calls.relink.push(filePath);
       harness.calls.relink.push([this.id, filePath]);
       if (options.onRelink) await options.onRelink(this, filePath);
-      currentPath = filePath;
+      currentPath = Zotero.Attachments.getBaseDirectoryRelativePath(filePath);
       await this.saveTx();
       return true;
     },

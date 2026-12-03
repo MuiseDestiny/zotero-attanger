@@ -629,6 +629,12 @@ Beim ersten Start übernimmt Attanger die alten Einstellungen einmalig:
   Speicherverzeichnis selbst und setzen Sie es eventuell unter
   **Einstellungen > Erweitert > Dateien und Ordner** als Basisverzeichnis für
   verknüpfte Anhänge, damit Links auch auf anderen Computern funktionieren.
+- Aktivieren Sie unter **Externe Links** die Option **Relativ zu Zoteros
+  Basisverzeichnis für verknüpfte Anhänge** und wählen Sie einen Unterordner
+  wie `Zotero/Archives`. Jeder Computer kann sein eigenes Basisverzeichnis
+  verwenden. Künftige Verschiebungen verwenden denselben Unterordner am
+  neuen Speicherort. Synchronisieren oder verschieben Sie vorhandene Dateien,
+  bevor Sie das Basisverzeichnis ändern, damit Zotero sie weiterhin findet.
 - Externe Links funktionieren nur in Ihrer bearbeitbaren eigenen Bibliothek;
   Anhänge in Gruppenbibliotheken werden nie verschoben. Außerhalb des Modus
   externe Kopie erstellt **Attanger-Anhang zuordnen** verknüpfte Anhänge und

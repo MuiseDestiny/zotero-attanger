@@ -20,6 +20,7 @@ import {
   type FileFingerprint,
   fingerprintMatches,
   hasAttachmentFileReferences,
+  isWithinAttachmentDirectory,
   isZoteroStoragePath,
   matchingFileContent,
   normalizeAttachmentPath,
@@ -46,6 +47,13 @@ import {
   scoreAttachmentMatch,
 } from "./attachmentMatching";
 import { getExternalCopy, syncExternalCopy } from "./externalCopies";
+import {
+  getConfiguredDestinationPath,
+  getRelativeAttachmentDestination,
+  isCurrentRelativeDestination,
+  usesRelativeDestination,
+  type RelativeAttachmentDestination,
+} from "./attachmentDestination";
 import { getConfiguredSourceDirs } from "../utils/sourceDirs";
 import { createLinkedReplacementForStoredAttachment } from "./attachmentConversions";
 import {
@@ -2030,6 +2038,8 @@ type MoveFileOptions = {
   shouldCancel?: () => boolean;
 };
 
+class RelativeDestinationError extends Error {}
+
 /**
  * Linked mode: move an attachment file into the destination directory.
  * Stored attachments become linked attachments; linked attachments are
@@ -2070,12 +2080,24 @@ export async function moveFile(
         if (!silent) showMoveMessage(getString("linked-library-unavailable"));
         return;
       }
+      const relative = usesRelativeDestination("linked");
+      const destination = relative
+        ? getRelativeAttachmentDestination()
+        : undefined;
+      if (relative && !destination) throw new RelativeDestinationError();
       const targetPath = await getAttachmentTargetPath(
         attItem,
         currentPath,
         silent,
+        destination?.path,
       );
       if (!targetPath || isCancelled()) return;
+      if (
+        destination &&
+        !isWithinAttachmentDirectory(targetPath, destination.path)
+      ) {
+        throw new RelativeDestinationError();
+      }
       if (isZoteroStoragePath(targetPath)) {
         if (!silent) showMoveMessage(getString("target-inside-storage"));
         return;
@@ -2085,15 +2107,18 @@ export async function moveFile(
         currentPath,
         targetPath,
         isCancelled,
+        destination,
       );
     });
   } catch (error) {
     if (!(error instanceof AttachmentOperationCancelled)) {
       ztoolkit.log("Attachment move failed", attItem.id, error);
       showMoveMessage(
-        getString("move-error", {
-          args: { title: attItem.getDisplayTitle() },
-        }),
+        error instanceof RelativeDestinationError
+          ? getString("relative-destination-unavailable")
+          : getString("move-error", {
+              args: { title: attItem.getDisplayTitle() },
+            }),
       );
     }
     return;
@@ -2206,8 +2231,10 @@ async function getAttachmentTargetPath(
   attItem: Zotero.Item,
   sourcePath: string,
   silent: boolean,
+  directory?: string,
 ) {
-  const destDir = await checkDir("destDir", "destination directory", silent);
+  const destDir =
+    directory ?? (await checkDir("destDir", "destination directory", silent));
   if (!destDir) return;
   const parent = attItem.topLevelItem || attItem.parentItem || attItem;
   const subfolder = getSubfolderPath(parent);
@@ -2243,35 +2270,117 @@ function markCreatedAttachment(attItem: Zotero.Item) {
   );
 }
 
+async function validateRelativeLink(
+  attachment: Zotero.Item,
+  filePath: string,
+  destination: RelativeAttachmentDestination,
+) {
+  const resolved = await attachment.getFilePathAsync();
+  if (
+    !attachment.attachmentPath?.startsWith(
+      Zotero.Attachments.BASE_PATH_PLACEHOLDER,
+    ) ||
+    !resolved ||
+    !(await sameFiles(resolved, filePath)) ||
+    !isCurrentRelativeDestination(destination) ||
+    !isWithinAttachmentDirectory(destination.path, destination.basePath) ||
+    !isWithinAttachmentDirectory(filePath, destination.path) ||
+    isZoteroStoragePath(filePath)
+  ) {
+    throw new RelativeDestinationError();
+  }
+}
+
+async function relinkRelativeAttachment(
+  attachment: Zotero.Item,
+  sourcePath: string,
+  targetPath: string,
+  destination: RelativeAttachmentDestination,
+) {
+  if (!isCurrentRelativeDestination(destination))
+    throw new RelativeDestinationError();
+  const originalPath = attachment.attachmentPath;
+  try {
+    if (!(await attachment.relinkAttachmentFile(targetPath))) {
+      throw new RelativeDestinationError();
+    }
+    await validateRelativeLink(attachment, targetPath, destination);
+  } catch (error) {
+    // A failed save or a root change can leave the in-memory link on the target.
+    // Restore access to the source while keeping both files available.
+    if (attachment.attachmentPath !== originalPath) {
+      try {
+        await attachment.relinkAttachmentFile(sourcePath);
+      } catch (restoreError) {
+        ztoolkit.log("Could not restore linked attachment", restoreError);
+      }
+    }
+    throw error;
+  }
+}
+
 async function moveLinkedAttachment(
   attItem: Zotero.Item,
   sourcePath: string,
   targetPath: string,
   shouldCancel: () => boolean,
+  destination?: RelativeAttachmentDestination,
 ) {
-  if (await sameFiles(sourcePath, targetPath)) return attItem;
+  if (await sameFiles(sourcePath, targetPath)) {
+    if (destination && attItem.isLinkedFileAttachment()) {
+      if (
+        attItem.attachmentPath?.startsWith(
+          Zotero.Attachments.BASE_PATH_PLACEHOLDER,
+        )
+      ) {
+        await validateRelativeLink(attItem, targetPath, destination);
+      } else {
+        await relinkRelativeAttachment(
+          attItem,
+          sourcePath,
+          targetPath,
+          destination,
+        );
+      }
+    }
+    return attItem;
+  }
+  const moveCancelled = () =>
+    shouldCancel() ||
+    Boolean(destination && !isCurrentRelativeDestination(destination));
   // Copy and verify first; the source is only removed after Zotero points at
   // the verified destination.
   const copied = await copyAttachmentFile(sourcePath, targetPath, {
-    shouldCancel,
+    shouldCancel: moveCancelled,
+    requiredBaseDirectory: destination?.basePath,
   });
   let created: Zotero.Item | undefined;
   attachmentMutationInFlight.add(attItem.id);
   try {
     if (attItem.isLinkedFileAttachment()) {
-      const relinked = await attItem.relinkAttachmentFile(copied.path);
-      if (
-        !relinked ||
-        !(await sameFiles(
-          (await attItem.getFilePathAsync()) as string,
+      if (destination) {
+        await relinkRelativeAttachment(
+          attItem,
+          sourcePath,
           copied.path,
-        ))
-      ) {
-        await removeVerifiedAttachmentFile(copied.path, copied.fingerprint);
-        throw new Error("Linked attachment did not accept the destination");
+          destination,
+        );
+      } else {
+        const relinked = await attItem.relinkAttachmentFile(copied.path);
+        if (
+          !relinked ||
+          !(await sameFiles(
+            (await attItem.getFilePathAsync()) as string,
+            copied.path,
+          ))
+        ) {
+          await removeVerifiedAttachmentFile(copied.path, copied.fingerprint);
+          throw new Error("Linked attachment did not accept the destination");
+        }
       }
       if (
         getPref("moveWithoutDeleting") !== true &&
+        (!destination || isCurrentRelativeDestination(destination)) &&
         (await removeMovedSource(sourcePath, copied.sourceFingerprint, attItem))
       ) {
         await removeEmptyFolder(PathUtils.parent(sourcePath) as string);
@@ -2284,7 +2393,10 @@ async function moveLinkedAttachment(
         attItem,
         copied.path,
         {
-          shouldCancel,
+          shouldCancel: moveCancelled,
+          validateReplacement: destination
+            ? (item) => validateRelativeLink(item, copied.path, destination)
+            : undefined,
           onCreated: (item) => {
             created = item;
             markCreatedAttachment(item);
@@ -2306,6 +2418,9 @@ async function moveLinkedAttachment(
     }
     // Zotero can delete the stored file before its database work finishes.
     // Keep the verified destination even if erasing the stored item fails.
+    if (destination && !isCurrentRelativeDestination(destination)) {
+      throw new RelativeDestinationError();
+    }
     await attItem.eraseTx();
     return linked;
   } finally {
@@ -2612,7 +2727,7 @@ async function removeEmptyFolder(path: string | nsIFile) {
   if (!getPref("autoRemoveEmptyFolder")) return;
   // Earlier versions cleaned below both plugin roots; the roots themselves
   // are never removed.
-  const roots = [getPref("destDir"), ...getConfiguredSourceDirs()]
+  const roots = [getConfiguredDestinationPath(), ...getConfiguredSourceDirs()]
     .filter((root): root is string => typeof root === "string" && !!root)
     .map((root) => normalizeAttachmentPath(root).replace(/[\\/]+$/, ""))
     .filter(Boolean);
@@ -2621,7 +2736,11 @@ async function removeEmptyFolder(path: string | nsIFile) {
   let current = typeof path === "string" ? path : path.path;
   while (current) {
     const normalized = normalizeAttachmentPath(current);
-    if (!roots.some((root) => normalized.startsWith(root + separator))) return;
+    if (
+      roots.includes(normalized) ||
+      !roots.some((root) => normalized.startsWith(root + separator))
+    )
+      return;
     const directory = Zotero.File.pathToFile(current);
     if (!directory.isDirectory()) return;
     // Finder/Explorer metadata files do not keep a folder alive.

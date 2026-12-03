@@ -77,7 +77,9 @@ work-mode-stored-label =
 work-mode-linked-label =
     .label = 外部链接
 work-mode-copy-label =
-    .label = Zotero 存储 + 外部副本
+    .label =
+        Zotero 存储 +
+        外部副本
 work-mode-stored-description = 附件保存在 Zotero 中，由 Zotero 文件同步。可按规则重命名。
 work-mode-linked-description = 附件移到外部目录，Zotero 以链接方式打开。即以前的“链接”附加类型。
 work-mode-stored-footnote = 无需外部目录
@@ -86,14 +88,24 @@ work-mode-copy-description = 附件仍保存在 Zotero 中，并在外部目录�
 work-mode-copy-footnote = 兼顾 Zotero 同步与外部访问
 work-mode-linked-directory = 文件保存目录
 work-mode-copy-directory = 副本保存目录
+work-mode-relative-destination =
+    .label = 相对于 Zotero 已链接附件的根目录
+work-mode-relative-destination-help =
+    .aria-label = { -attanger-relative-destination-note }
+    .tooltiptext = { -attanger-relative-destination-note }
+-attanger-relative-destination-note = 先在 Zotero 的「设置 → 高级 → 文件和文件夹」中设置已链接附件的根目录，再在这里选一个子文件夹，例如 Zotero/Archives。换电脑或更改根目录后，新移入的附件会保存到新根目录下的同名子文件夹。
 work-mode-directory-placeholder =
     .placeholder = 请选择一个外部目录
+work-mode-relative-directory-placeholder =
+    .placeholder = 选择子文件夹
 
 work-mode-status-checking = 正在检查目录…
 work-mode-status-stored = 可以直接使用，无需外部目录
 work-mode-status-ready = 配置完成
 work-mode-status-missing = 还需选择外部目录
 work-mode-status-invalid = 目录不可用，请重新选择
+work-mode-status-base-unavailable = Zotero 已链接附件的根目录不可用
+work-mode-base-unavailable-note = 请前往 Zotero 设置 → 高级 → 文件和文件夹，选择可用的已链接附件根目录。
 work-mode-status-unsafe = 请选择 Zotero 存储目录之外的目录
 work-mode-status-readonly = 目录不可写，请选择其他目录
 work-mode-stored-renaming = 新附件保存在 Zotero 中，文件名使用当前重命名设置。

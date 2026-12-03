@@ -5,13 +5,26 @@ import {
   getWorkMode,
   initializeWorkMode,
   setWorkMode,
+  type WorkMode,
 } from "../utils/workMode";
 import {
   addSourceDir,
   getExtraSourceDirs,
   removeExtraSourceDir,
 } from "../utils/sourceDirs";
-import { attachmentPathExists, isZoteroStoragePath } from "./attachmentFiles";
+import {
+  attachmentPathExists,
+  isZoteroStoragePath,
+  normalizeAttachmentPath,
+} from "./attachmentFiles";
+import {
+  getConfiguredDestinationPath,
+  getLinkedAttachmentBaseDirectory,
+  getRelativeAttachmentDestination,
+  getSelectedRelativeDirectory,
+  isCurrentRelativeDestination,
+  usesRelativeDestination,
+} from "./attachmentDestination";
 import { getString } from "../utils/locale";
 import { scanUnusedPDFs } from "./unusedPDFs";
 import { previewUnusedPDFs } from "./unusedPDFPreview";
@@ -118,6 +131,8 @@ export async function registerPrefsScripts(_window: Window) {
     const keys = [
       "workMode",
       "destDir",
+      "destRelativeToZotero",
+      "relativeDestDir",
       "sourceDir",
       "extraSourceDirs",
       "subfolderFormat",
@@ -137,6 +152,8 @@ export async function registerPrefsScripts(_window: Window) {
       "extensions.zotero.autoRenameFiles",
       "extensions.zotero.attachmentRenameTemplate",
       "extensions.zotero.attachmentRenameFormatString",
+      "extensions.zotero.baseAttachmentPath",
+      "extensions.zotero.saveRelativeAttachmentPath",
     );
     keys.forEach((key) =>
       observers.push(Zotero.Prefs.registerObserver(key, refresh, true)),
@@ -186,12 +203,44 @@ async function updatePrefsUI() {
   doc.querySelectorAll<HTMLElement>("[data-work-mode]").forEach((element) => {
     element.hidden = element.getAttribute("data-work-mode") !== mode;
   });
-  doc
-    .querySelectorAll<HTMLInputElement>("#dest-dir, #source-dir")
-    .forEach((input) => {
-      const value = getPref(input.id === "dest-dir" ? "destDir" : "sourceDir");
-      input.value = typeof value === "string" ? value : "";
-    });
+  const relative = usesRelativeDestination(mode);
+  const relativeOption = doc.querySelector(
+    "#relative-destination",
+  ) as XUL.Checkbox | null;
+  if (relativeOption) relativeOption.checked = relative;
+  const base = relative ? getLinkedAttachmentBaseDirectory() : undefined;
+  const chooseDirectory = doc.querySelector(
+    "#choose-dest-dir",
+  ) as HTMLButtonElement | null;
+  if (chooseDirectory) chooseDirectory.disabled = relative && !base;
+  const basePrefix = doc.querySelector<HTMLElement>("#dest-dir-base");
+  const separator = addon.data.folderSep;
+  if (basePrefix) {
+    basePrefix.hidden = !base;
+    basePrefix.textContent =
+      base && !base.endsWith(separator) ? base + separator : base || "";
+    if (base) basePrefix.title = base;
+    else basePrefix.removeAttribute("title");
+  }
+  const destInput = doc.querySelector<HTMLInputElement>("#dest-dir");
+  if (destInput) {
+    const directory = relative
+      ? getPref("relativeDestDir")
+      : getConfiguredDestinationPath(mode);
+    destInput.value = typeof directory === "string" ? directory : "";
+    if (relative) destInput.value = destInput.value.split("/").join(separator);
+    setLocalizedText(
+      doc,
+      "#dest-dir",
+      relative
+        ? "work-mode-relative-directory-placeholder"
+        : "work-mode-directory-placeholder",
+    );
+  }
+  updateRelativeDestinationConnector(doc);
+  const sourceInput = doc.querySelector<HTMLInputElement>("#source-dir");
+  const source = getPref("sourceDir");
+  if (sourceInput) sourceInput.value = typeof source === "string" ? source : "";
   renderExtraSourceDirs(session, doc);
   setLocalizedText(
     doc,
@@ -287,16 +336,82 @@ async function updatePrefsUI() {
   }
 }
 
-type DestinationState = "ready" | "missing" | "invalid" | "unsafe" | "readonly";
+type DestinationState =
+  | "ready"
+  | "missing"
+  | "base-unavailable"
+  | "invalid"
+  | "unsafe"
+  | "readonly";
 
-async function getDestinationState(mode: string): Promise<DestinationState> {
+function updateRelativeDestinationConnector(doc: PrefsDocument) {
+  const line = doc.querySelector<SVGSVGElement>(
+    "#relative-destination-connector",
+  );
+  if (!line) return;
+  const setting = doc.querySelector("#dest-setting");
+  const base = doc.querySelector<HTMLElement>("#dest-dir-base");
+  const option = doc.querySelector(
+    "#relative-destination",
+  ) as XUL.Checkbox | null;
+  const path = line.querySelector("path");
+  if (!setting || !base || base.hidden || !option?.checked || !path) {
+    // Keep the last path in place so unchecking can erase it in reverse.
+    line.removeAttribute("data-active");
+    return;
+  }
+
+  const prefix = base.getBoundingClientRect();
+  const checkbox = option.getBoundingClientRect();
+  const field = setting.getBoundingClientRect();
+  const left = prefix.left + prefix.width / 2;
+  const top = prefix.bottom + 2;
+  const width = checkbox.left - 4 - left;
+  const height = checkbox.top + checkbox.height / 2 - top;
+  if (!prefix.width || !checkbox.width || width <= 1 || height <= 1) {
+    line.removeAttribute("data-active");
+    return;
+  }
+
+  line.style.left = `${left - field.left}px`;
+  line.style.top = `${top - field.top}px`;
+  line.style.width = `${width}px`;
+  line.style.height = `${height}px`;
+  const bottom = height - 0.5;
+  const radius = Math.min(8, width - 1, height - 1);
+  // The path starts at the checkbox, so decreasing dash offset uncovers it
+  // toward the root; increasing it erases the root end first.
+  path.setAttribute(
+    "d",
+    `M ${width - 0.5} ${bottom} H ${0.5 + radius} Q 0.5 ${bottom} 0.5 ${bottom - radius} V 0.5`,
+  );
+  line.setAttribute("data-active", "true");
+}
+
+async function getDestinationState(mode: WorkMode): Promise<DestinationState> {
   if (mode === "stored") return "ready";
-  const path = getPref("destDir");
-  if (typeof path !== "string" || !path.trim()) return "missing";
-  if (!(await attachmentPathExists(path, "directory"))) return "invalid";
+  const relative = usesRelativeDestination(mode);
+  const base = relative ? getLinkedAttachmentBaseDirectory() : undefined;
+  if (relative && !base) return "base-unavailable";
+  const path = getConfiguredDestinationPath(mode);
+  if (!path)
+    return relative && getPref("relativeDestDir") ? "invalid" : "missing";
+  let directory = path;
+  while (!(await attachmentPathExists(directory, "directory"))) {
+    if (
+      !base ||
+      normalizeAttachmentPath(directory) === normalizeAttachmentPath(base) ||
+      (await attachmentPathExists(directory))
+    ) {
+      return "invalid";
+    }
+    const parent = PathUtils.parent(directory);
+    if (!parent || parent === directory) return "invalid";
+    directory = parent;
+  }
   if (isZoteroStoragePath(path)) return "unsafe";
   try {
-    if (!Zotero.File.pathToFile(path).isWritable()) return "readonly";
+    if (!Zotero.File.pathToFile(directory).isWritable()) return "readonly";
   } catch {
     return "invalid";
   }
@@ -448,7 +563,7 @@ function updateRulePreview(doc: PrefsDocument, rename: boolean) {
     if (mode !== "stored" && !skipAutomatic) {
       subfolder = getSubfolderPath(item, () => "Machine Learning");
     }
-    const target = String(getPref("destDir") || "");
+    const target = getConfiguredDestinationPath(mode);
     if (mode !== "stored" && !skipAutomatic) {
       const relative = subfolder
         ? `${subfolder}${addon.data.folderSep}${filename}`
@@ -625,6 +740,22 @@ function bindPrefEvents(session: PrefsSession) {
   const _window = session.window;
   // 选择源目录
   const doc = getPrefsDocument(session);
+  const Observer = (_window as Window & typeof globalThis).ResizeObserver;
+  if (Observer) {
+    const observer = new Observer(() => {
+      if (isPrefsSessionActive(session))
+        updateRelativeDestinationConnector(doc);
+    });
+    for (const selector of [
+      "#dest-setting",
+      "#dest-dir-base",
+      "#relative-destination",
+    ]) {
+      const element = doc.querySelector(selector);
+      if (element) observer.observe(element);
+    }
+    session.disposers.push(() => observer.disconnect());
+  }
   let scanningPDFs = false;
   onPrefsEvent(
     session,
@@ -632,7 +763,13 @@ function bindPrefEvents(session: PrefsSession) {
     "command",
     async () => {
       if (scanningPDFs || getWorkMode() !== "linked") return;
-      const root = getPref("destDir");
+      const relative = usesRelativeDestination("linked");
+      const destination = relative
+        ? getRelativeAttachmentDestination()
+        : undefined;
+      const root = relative
+        ? destination?.path
+        : getConfiguredDestinationPath("linked");
       const button = doc.querySelector(
         "#scan-unused-pdfs",
       ) as HTMLButtonElement;
@@ -640,7 +777,10 @@ function bindPrefEvents(session: PrefsSession) {
       const isActive = () =>
         isPrefsSessionActive(session) &&
         getWorkMode() === "linked" &&
-        getPref("destDir") === root;
+        relative === usesRelativeDestination("linked") &&
+        (destination
+          ? isCurrentRelativeDestination(destination)
+          : getConfiguredDestinationPath("linked") === root);
       scanningPDFs = true;
       button.disabled = true;
       setLocalizedText(doc, "#unused-pdf-status", "unused-pdf-scanning");
@@ -764,33 +904,62 @@ function bindPrefEvents(session: PrefsSession) {
       if (newPath && addSourceDir(newPath)) await updatePrefsUI();
     },
   );
-  // 选择目标目录
+  const relativeOption = doc.querySelector(
+    "#relative-destination",
+  ) as XUL.Checkbox | null;
+  onPrefsEvent(session, relativeOption, "command", async () => {
+    if (!relativeOption || getWorkMode() !== "linked") return;
+    setPref("destRelativeToZotero", relativeOption.checked);
+    await updatePrefsUI();
+  });
   onPrefsEvent(
     session,
     doc.querySelector("#choose-dest-dir"),
     "command",
     async () => {
-      let oldPath = getPref("destDir") as string;
+      const mode = getWorkMode();
+      if (mode === "stored") return;
+      const relative = usesRelativeDestination(mode);
+      const base = relative ? getLinkedAttachmentBaseDirectory() : undefined;
+      if (relative && !base) return;
+      let oldPath = getConfiguredDestinationPath(mode) || "";
       try {
-        oldPath = PathUtils.normalize(oldPath);
+        oldPath = oldPath ? PathUtils.normalize(oldPath) : "";
       } catch {
         oldPath = "";
       }
       const fp = createPrefsFilePicker(_window);
-      if (oldPath) {
-        fp.displayDirectory = oldPath;
-      }
+      const initialDirectory = oldPath || base;
+      if (initialDirectory) fp.displayDirectory = initialDirectory;
       fp.init(_window, "Select Destination Directory", fp.modeGetFolder);
       fp.appendFilters(fp.filterAll);
       if ((await fp.show()) != fp.returnOK) {
         return false;
       }
-      if (!isPrefsSessionActive(session)) return;
-      const newPath = PathUtils.normalize(fp.file);
-      if (newPath) {
-        setPref("destDir", newPath);
-        await updatePrefsUI();
+      if (
+        !isPrefsSessionActive(session) ||
+        mode !== getWorkMode() ||
+        relative !== usesRelativeDestination(mode) ||
+        (base && base !== getLinkedAttachmentBaseDirectory())
+      ) {
+        return;
       }
+      if (base) {
+        const directory = getSelectedRelativeDirectory(base, fp.file);
+        if (!directory) {
+          Services.prompt.alert(
+            _window,
+            config.addonName,
+            getString("relative-destination-choose-subdirectory"),
+          );
+          return;
+        }
+        setPref("relativeDestDir", directory);
+      } else {
+        const newPath = PathUtils.normalize(fp.file);
+        if (newPath) setPref("destDir", newPath);
+      }
+      await updatePrefsUI();
     },
   );
   const subfolderLayout = doc.querySelector(

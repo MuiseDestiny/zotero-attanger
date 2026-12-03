@@ -314,6 +314,37 @@ test("changed files, stale destinations, cancelled sessions and injected candida
   assert.deepEqual(harness.trashCalls, []);
 });
 
+test("relative PDF cleanup uses only the selected subfolder and rejects a preview from the old Zotero root", async () => {
+  const destination = "/cloud/Attanger";
+  const keepOutside = "/cloud/outside.pdf";
+  const orphan = destination + "/orphan.pdf";
+  const newDestination = "/other-cloud/Attanger";
+  const newOrphan = newDestination + "/orphan.pdf";
+  setup({
+    directories: ["/cloud", destination, "/other-cloud", newDestination],
+    files: [keepOutside, orphan, newOrphan],
+    prefs: { destRelativeToZotero: true, relativeDestDir: "Attanger" },
+  });
+  Zotero.Prefs.set("baseAttachmentPath", "/cloud");
+  Zotero.Prefs.set("saveRelativeAttachmentPath", true);
+  const scan = await scanUnusedPDFs(destination);
+  assert.deepEqual(
+    scan.files.map((file) => file.path),
+    [orphan],
+  );
+
+  Zotero.Prefs.set("baseAttachmentPath", "/other-cloud");
+  assert.equal((await trashUnusedPDFs(scan, scan.files)).moved, 0);
+  const currentScan = await scanUnusedPDFs(newDestination);
+  assert.equal(
+    (await trashUnusedPDFs(currentScan, currentScan.files)).moved,
+    1,
+  );
+  assert.equal(harness.files.has(keepOutside), true);
+  assert.equal(harness.files.has(orphan), true);
+  assert.equal(harness.files.has(newOrphan), false);
+});
+
 test("reference failures after preview and recycling errors retain files without delete fallback", async () => {
   setup({ files: ["/dest/free.pdf"] });
   const scan = await scanUnusedPDFs("/dest");

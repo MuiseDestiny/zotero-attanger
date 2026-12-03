@@ -1,8 +1,14 @@
-import { getPref } from "../utils/prefs";
 import { getWorkMode } from "../utils/workMode";
+import {
+  getConfiguredDestinationPath,
+  getRelativeAttachmentDestination,
+  isCurrentRelativeDestination,
+  usesRelativeDestination,
+} from "./attachmentDestination";
 import { windowsTrashScript } from "./windowsTrash";
 import {
   fingerprintFile,
+  isAttachmentPathAlias,
   isZoteroStoragePath,
   normalizeAttachmentPath,
   runAttachmentOperation,
@@ -55,7 +61,7 @@ function pathKey(path: string) {
   let current = file.path;
   for (let depth = 0; depth < 256; depth++) {
     const ancestor = Zotero.File.pathToFile(current);
-    if (ancestor.isSymlink()) {
+    if (isAttachmentPathAlias(ancestor)) {
       const target = ancestor.target;
       if (!target || target === current)
         throw new Error("Unresolved symbolic link");
@@ -82,7 +88,7 @@ function pathKey(path: string) {
 function hasSymlink(path: string) {
   let current: string | null = path;
   while (current) {
-    if (Zotero.File.pathToFile(current).isSymlink()) return true;
+    if (isAttachmentPathAlias(Zotero.File.pathToFile(current))) return true;
     const parent = PathUtils.parent(current) as string | null;
     if (!parent || parent === current) break;
     current = parent;
@@ -199,7 +205,7 @@ export async function scanUnusedPDFs(
       const file = entries
         .getNext()
         .QueryInterface(Components.interfaces.nsIFile);
-      if (file.isSymlink() || file.isHidden()) {
+      if (isAttachmentPathAlias(file) || file.isHidden()) {
         scan.skipped++;
         continue;
       }
@@ -281,14 +287,21 @@ export async function trashUnusedPDFs(
 ) {
   return runAttachmentOperation(async () => {
     const result = { moved: 0, skipped: 0, failed: 0 };
+    const relative = usesRelativeDestination();
+    const destination = relative
+      ? getRelativeAttachmentDestination()
+      : undefined;
+    if (relative && destination?.path !== scan.root) return result;
     const rootKey = validateRoot(scan.root);
+    const isCurrent = () =>
+      isActive() &&
+      getWorkMode() === "linked" &&
+      relative === usesRelativeDestination("linked") &&
+      (destination
+        ? isCurrentRelativeDestination(destination)
+        : getConfiguredDestinationPath("linked") === scan.root);
     for (const candidate of new Set(selected)) {
-      if (
-        !isActive() ||
-        getWorkMode() !== "linked" ||
-        getPref("destDir") !== scan.root
-      )
-        break;
+      if (!isCurrent()) break;
       try {
         if (
           !scan.files.includes(candidate) ||
@@ -316,12 +329,7 @@ export async function trashUnusedPDFs(
           result.skipped++;
           continue;
         }
-        if (
-          !isActive() ||
-          getWorkMode() !== "linked" ||
-          getPref("destDir") !== scan.root
-        )
-          break;
+        if (!isCurrent()) break;
         validateRoot(scan.root);
         if (hasSymlink(candidate.path) || !isInside(candidate.path, rootKey))
           throw new Error("Path changed during cleanup");
@@ -334,12 +342,7 @@ export async function trashUnusedPDFs(
           result.skipped++;
           continue;
         }
-        if (
-          !isActive() ||
-          getWorkMode() !== "linked" ||
-          getPref("destDir") !== scan.root
-        )
-          break;
+        if (!isCurrent()) break;
         if (hasSymlink(candidate.path) || !isInside(candidate.path, rootKey)) {
           result.skipped++;
           continue;

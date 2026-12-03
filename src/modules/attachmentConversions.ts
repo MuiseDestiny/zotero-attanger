@@ -3,6 +3,7 @@ import { isZoteroStoragePath, sameFiles } from "./attachmentFiles";
 export type AttachmentConversionOptions = {
   shouldCancel?: () => boolean;
   onCreated?: (attachment: Zotero.Item) => void;
+  validateReplacement?: (attachment: Zotero.Item) => Promise<void>;
 };
 
 function attachmentJSON(attachment: Zotero.Item) {
@@ -51,6 +52,7 @@ export async function createLinkedReplacementForStoredAttachment(
   await replacement.saveTx();
   options.onCreated?.(replacement);
   try {
+    await options.validateReplacement?.(replacement);
     if (options.shouldCancel?.()) throw new Error("Conversion cancelled");
     const children = (
       await Zotero.Items.getAll(attachment.libraryID, false, true)
@@ -65,6 +67,7 @@ export async function createLinkedReplacementForStoredAttachment(
         replacement,
       );
       await Zotero.Fulltext.transferItemIndex(attachment, replacement);
+      await options.validateReplacement?.(replacement);
     });
   } catch (error) {
     // Erasing a linked attachment never deletes its external file.

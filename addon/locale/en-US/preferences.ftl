@@ -77,7 +77,9 @@ work-mode-stored-label =
 work-mode-linked-label =
     .label = External Links
 work-mode-copy-label =
-    .label = Zotero Storage + External Copy
+    .label =
+        Zotero Storage +
+        External Copy
 work-mode-stored-description = Attachments stay in Zotero and use Zotero file sync. Renaming rules still apply.
 work-mode-linked-description = Attachments move to an external directory and open through links. This is the former "Link" attach type.
 work-mode-stored-footnote = No external directory needed
@@ -86,14 +88,24 @@ work-mode-copy-description = Attachments stay in Zotero, and an organized copy i
 work-mode-copy-footnote = Zotero sync plus external access
 work-mode-linked-directory = File Storage Directory
 work-mode-copy-directory = Copy Directory
+work-mode-relative-destination =
+    .label = Relative to Zotero’s linked attachment base directory
+work-mode-relative-destination-help =
+    .aria-label = { -attanger-relative-destination-note }
+    .tooltiptext = { -attanger-relative-destination-note }
+-attanger-relative-destination-note = Set the Linked Attachment Base Directory in Zotero Settings → Advanced → Files and Folders, then choose a subfolder here, such as Zotero/Archives. On another computer or after changing the base directory, new moves use the same subfolder under the new location.
 work-mode-directory-placeholder =
     .placeholder = Choose an external directory
+work-mode-relative-directory-placeholder =
+    .placeholder = Choose a subfolder
 
 work-mode-status-checking = Checking the directory…
 work-mode-status-stored = Ready to use, no external directory needed
 work-mode-status-ready = Setup complete
 work-mode-status-missing = Choose an external directory to finish setup
 work-mode-status-invalid = Directory unavailable; choose it again
+work-mode-status-base-unavailable = Zotero’s linked attachment base directory is unavailable
+work-mode-base-unavailable-note = Set an available Linked Attachment Base Directory in Zotero Settings → Advanced → Files and Folders.
 work-mode-status-unsafe = Choose a directory outside Zotero storage
 work-mode-status-readonly = Directory is not writable; choose another
 work-mode-stored-renaming = New attachments are stored in Zotero and use the current renaming settings.
