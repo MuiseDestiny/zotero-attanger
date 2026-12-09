@@ -352,6 +352,7 @@ einsehen.
 | Diakritische Zeichen entfernen               | `removeDiacritics`                                                                    | `false`                                                       |
 | Namensausnahmen                              | `filenameAsPrefixRules`, `filenameSkipRenameRules`, `filenameSkipAutoMoveRenameRules` | leer                                                          |
 | Tastenkürzel                                 | `<command>.shortcut`, `<command>.shortcut.enable`                                     | siehe [Tastenkürzel](#tastenkürzel)                           |
+| Erweitert > Benachrichtigungen ausblenden     | `hideNotifications`                                                                   | `false`                                                       |
 | Öffnen-mit-Anwendungen                       | `openUsing`                                                                           | leere Liste                                                   |
 
 `<command>` ist `attachNewFile`, `matchAttachment`, `renameAttachment`,

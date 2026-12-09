@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const { afterEach, test } = require("node:test");
 const {
   createPreferencesHarness,
@@ -52,6 +53,59 @@ function assertNoFileOperations() {
     assert.deepEqual(item.renameCalls, []);
   }
 }
+
+test("Advanced follows Keyboard Shortcuts and binds a localized checkbox that defaults to unchecked", () => {
+  setup();
+  const shortcuts = harness.node("attachment-shortcut-settings");
+  const advanced = harness.node("attachment-advanced-settings");
+  const siblings = shortcuts.parentElement.children;
+  assert.equal(siblings[siblings.indexOf(shortcuts) + 1], advanced);
+  assert.equal(
+    siblings[siblings.indexOf(advanced) + 1].getAttribute("class"),
+    "attanger-about",
+  );
+  assert.equal(advanced.localName, "details");
+  assert.equal(advanced.open, false);
+  const checkbox = advanced.querySelector("checkbox");
+  assert.equal(
+    checkbox.getAttribute("preference"),
+    `${PREF_PREFIX}.hideNotifications`,
+  );
+  assert.equal(checkbox.getAttribute("data-l10n-id"), "hide-notifications");
+  const help = harness.node("hide-notifications-help");
+  const explanation = harness.node("hide-notifications-explanation");
+  assert.deepEqual(checkbox.parentElement.children, [
+    checkbox,
+    help,
+    explanation,
+  ]);
+  assert.equal(help.localName, "hbox");
+  assert.equal(help.getAttribute("tabindex"), "0");
+  assert.equal(help.getAttribute("data-l10n-id"), "hide-notifications-help");
+  assert.ok(help.querySelector("svg.lucide-circle-question-mark"));
+  assert.equal(
+    explanation.getAttribute("data-l10n-id"),
+    "hide-notifications-explanation",
+  );
+  assert.match(
+    fs.readFileSync("addon/prefs.js", "utf8"),
+    /\.hideNotifications", false\)/,
+  );
+  for (const locale of ["de", "en-US", "it-IT", "zh-CN"]) {
+    const messages = fs.readFileSync(
+      `addon/locale/${locale}/preferences.ftl`,
+      "utf8",
+    );
+    assert.match(messages, /^advanced-title = .+$/m);
+    assert.match(messages, /^advanced-summary = .+$/m);
+    assert.match(messages, /^hide-notifications =\n    \.label = .+$/m);
+    assert.match(messages, /^-attanger-hide-notifications-explanation = .+$/m);
+    assert.match(
+      messages,
+      /^hide-notifications-help =\n    \.tooltiptext = \{ -attanger-hide-notifications-explanation \}\n    \.aria-label = \{ -attanger-hide-notifications-explanation \}$/m,
+    );
+  }
+});
 
 test("loading settings preserves configured modes, rules and timing preferences", async () => {
   const custom = "{{firstCreator}}/{{year}}/{{title}}";
@@ -169,6 +223,20 @@ test("scan failure reports the actual reason rather than assuming directory perm
     id: "zoteroattanger-unused-pdf-error-detail",
     args: { reason: "Reference lookup failed" },
   });
+  harness.setPref("hideNotifications", true);
+  await harness.node("scan-unused-pdfs").emit("command");
+  assert.equal(alerts.length, 1);
+  assert.equal(
+    harness.node("unused-pdf-status").getAttribute("data-l10n-id"),
+    "zoteroattanger-unused-pdf-scan-error",
+  );
+  assert.ok(
+    harness.logs.some(
+      ([message, error]) =>
+        message === "Unused PDF scan failed" &&
+        error.message === "Reference lookup failed",
+    ),
+  );
   assert.equal(harness.node("scan-unused-pdfs").disabled, false);
   assertNoFileOperations();
 });

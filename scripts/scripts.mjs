@@ -1,6 +1,6 @@
 import details from "../package.json" with { type: "json" };
 
-const { addonID, addonName } = details.config;
+const { addonID, addonName, prefsPrefix } = details.config;
 const { version } = details;
 
 export const reloadScript = `
@@ -9,6 +9,7 @@ Services.obs.notifyObservers(null, "startupcache-invalidate", null);
 const { AddonManager } = ChromeUtils.import("resource://gre/modules/AddonManager.jsm");
 const addon = await AddonManager.getAddonByID("${addonID}");
 await addon.reload();
+if (Zotero.Prefs.get("${prefsPrefix}.hideNotifications", true) === true) return;
 const progressWindow = new Zotero.ProgressWindow({ closeOnClick: true });
 progressWindow.changeHeadline("${addonName} Hot Reload");
 progressWindow.progress = new progressWindow.ItemProgress(

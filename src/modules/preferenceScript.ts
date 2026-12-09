@@ -1,5 +1,5 @@
 import { config } from "../../package.json";
-import { getPref, setPref } from "../utils/prefs";
+import { areNotificationsHidden, getPref, setPref } from "../utils/prefs";
 import { listenShortcut } from "../utils/shortcut";
 import {
   getWorkMode,
@@ -821,15 +821,17 @@ function bindPrefEvents(session: PrefsSession) {
         ztoolkit.log("Unused PDF scan failed", error);
         if (isActive()) {
           setLocalizedText(doc, "#unused-pdf-status", "unused-pdf-scan-error");
-          Services.prompt.alert(
-            _window,
-            getString("unused-pdf-title"),
-            getString("unused-pdf-error-detail", {
-              args: {
-                reason: error instanceof Error ? error.message : String(error),
-              },
-            }),
-          );
+          if (!areNotificationsHidden()) {
+            Services.prompt.alert(
+              _window,
+              getString("unused-pdf-title"),
+              getString("unused-pdf-error-detail", {
+                args: {
+                  reason: error instanceof Error ? error.message : String(error),
+                },
+              }),
+            );
+          }
         }
       } finally {
         scanningPDFs = false;

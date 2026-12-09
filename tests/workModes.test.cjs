@@ -765,6 +765,37 @@ test("an externally edited copy is never overwritten", async () => {
   );
 });
 
+test("a background copy conflict suppressed while muted is reported after notifications return", async () => {
+  const { attachment } = setupStoredAttachment("copy", {
+    prefs: { hideNotifications: true },
+  });
+  await harness.module.mirrorAttachment(attachment, { silent: true });
+  harness.writeFile("/dest/paper.pdf", "edited outside Zotero");
+  harness.writeFile("/storage/PAPER001/paper.pdf", "edited inside Zotero");
+  const menu = new harness.module.default();
+  const notifyAndWait = async () => {
+    await harness.notify("modify", [attachment.id]);
+    await harness.clock.runAll();
+  };
+
+  await notifyAndWait();
+  assert.equal(harness.calls.progressWindows.length, 0);
+  assert.equal(
+    harness.fileContents.get("/dest/paper.pdf").toString(),
+    "edited outside Zotero",
+  );
+  harness.setPref("hideNotifications", false);
+  await notifyAndWait();
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-copy-conflict",
+  );
+  await notifyAndWait();
+  assert.equal(harness.calls.progressWindows.length, 1);
+  menu.dispose();
+});
+
 test("an edited old copy is kept when the destination changes", async () => {
   const { attachment } = setupStoredAttachment("copy", { baseName: "Renamed" });
   await harness.module.mirrorAttachment(attachment, { silent: true });

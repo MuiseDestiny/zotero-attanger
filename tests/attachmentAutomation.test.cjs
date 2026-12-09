@@ -354,6 +354,30 @@ test("add processing deduplicates a parent and its directly-notified attachment"
   menu.dispose();
 });
 
+test("automatic attachment processing reads the notification preference after the debounce", async () => {
+  harness = createHarness({
+    autoRenameFiles: true,
+    prefs: { workMode: "stored" },
+  });
+  const parent = createRegularItem(harness);
+  const menu = new harness.module.default();
+  for (const hidden of [true, false]) {
+    const attachment = createAttachment(harness, {
+      id: hidden ? 41 : 42,
+      mode: "imported",
+      parent,
+      path: `/storage/${hidden ? "HIDDEN01" : "SHOWN001"}/paper.pdf`,
+    });
+    await harness.notify("add", [attachment.id]);
+    harness.setPref("hideNotifications", hidden);
+    await harness.clock.runAll();
+    assert.deepEqual(attachment.calls.rename, ["renamed.pdf"]);
+    assert.equal(harness.calls.progressWindows.length, hidden ? 0 : 1);
+  }
+  assert.equal(harness.calls.progressWindows[0].shown, 1);
+  menu.dispose();
+});
+
 test("separate add notifications are debounced into one batch", async () => {
   harness = createHarness();
   const parent = createRegularItem(harness, { id: 50 });
@@ -845,7 +869,7 @@ test("move failures return without recursive retries", async () => {
   harness = createHarness({
     directories: ["/source", "/dest"],
     files: ["/source/fail.pdf"],
-    prefs: { destDir: "/dest", subfolderFormat: "" },
+    prefs: { destDir: "/dest", subfolderFormat: "", hideNotifications: true },
     ioCopy: async () => {
       throw new Error("copy failed");
     },
@@ -867,6 +891,42 @@ test("move failures return without recursive retries", async () => {
   assert.equal(harness.calls.copy.length, 1);
   assert.equal(harness.calls.copyFallback.length, 1);
   assert.equal(harness.calls.newItems.length, 0);
+  assert.equal(harness.calls.progressWindows.length, 0);
+  assert.ok(harness.logs.some(([text]) => text === "Attachment move failed"));
+});
+
+test("muted manual moves still request a destination and honor cancellation", async () => {
+  const path = "/source/paper.pdf";
+  harness = createHarness({
+    files: [path],
+    prefs: { workMode: "linked", destDir: "", hideNotifications: true },
+  });
+  const parent = createRegularItem(harness);
+  const attachment = createAttachment(harness, { mode: "linked", parent, path });
+  let pickerCalls = 0;
+  let accept = false;
+  window.FilePicker = class {
+    returnOK = 1;
+    file = "/dest";
+    init() {}
+    appendFilters() {}
+    show() {
+      pickerCalls++;
+      return accept ? this.returnOK : 0;
+    }
+  };
+
+  assert.equal(await harness.module.moveFile(attachment, { silent: true }), undefined);
+  assert.equal(pickerCalls, 0);
+  assert.equal(await harness.module.moveFile(attachment), undefined);
+  assert.equal(pickerCalls, 1);
+  assert.deepEqual(harness.calls.copy, []);
+
+  accept = true;
+  assert.equal(await harness.module.moveFile(attachment), attachment);
+  assert.equal(pickerCalls, 2);
+  assert.equal(await attachment.getFilePathAsync(), "/dest/paper.pdf");
+  assert.equal(harness.calls.progressWindows.length, 0);
 });
 
 test("an identical existing destination still receives a unique attachment path", async () => {

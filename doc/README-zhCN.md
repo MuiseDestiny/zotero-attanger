@@ -198,6 +198,7 @@ Attanger 支持 Zotero 7 至 10。
 | 移除文件名中的重音符号             | `removeDiacritics`                                                                    | `false`                                              |
 | 命名例外                           | `filenameAsPrefixRules`、`filenameSkipRenameRules`、`filenameSkipAutoMoveRenameRules` | 空                                                   |
 | 快捷键                             | `<command>.shortcut`、`<command>.shortcut.enable`                                     | 见[快捷键](#快捷键)                                  |
+| 高级 > 不显示通知                    | `hideNotifications`                                                                  | `false`                                              |
 | 打开方式中的程序                   | `openUsing`                                                                           | 空列表                                               |
 
 `<command>` 为 `attachNewFile`、`matchAttachment`、`renameAttachment`、`renameMoveAttachment` 或 `moveAttachment`。旧首选项 `attachType` 会跟随工作模式（外部链接为 `linking`，其他为 `importing`），降级到旧版 Attanger 后仍可正常使用。

@@ -536,6 +536,43 @@ test("preview requires explicit selection and confirmation; closing it never rec
   assert.equal(harness.trashCalls.length, 1);
   assert.equal(harness.files.has("/dest/two.pdf"), true);
   assert.equal(alerts.length, 1);
+
+  harness.setPref("hideNotifications", true);
+  const remaining = await scanUnusedPDFs("/dest");
+  const mutedPreview = previewUnusedPDFs(remaining, () => true);
+  await Promise.resolve();
+  const mutedDialog = dialogs.at(-1);
+  mutedDialog.document.getElementById("unused-pdf-select-all").click();
+  const mutedAccept =
+    mutedDialog.document.getElementById("unused-pdf-trash").listeners.command;
+  confirmed = false;
+  await mutedAccept();
+  assert.equal(harness.files.has("/dest/two.pdf"), true);
+  assert.equal(mutedDialog.closed, false);
+  confirmed = true;
+  await mutedAccept();
+  await mutedPreview;
+  assert.equal(harness.trashCalls.length, 2);
+  assert.equal(harness.files.has("/dest/two.pdf"), false);
+  assert.equal(alerts.length, 1);
+  assert.deepEqual(harness.logs.at(-1), [
+    "Unused PDF cleanup completed",
+    { moved: 1, skipped: 0, failed: 0 },
+  ]);
+
+  harness.writeFile("/dest/three.pdf", "third PDF");
+  const finalScan = await scanUnusedPDFs("/dest");
+  const failedPreview = previewUnusedPDFs(finalScan, () => true);
+  await Promise.resolve();
+  const failedDialog = dialogs.at(-1);
+  failedDialog.document.getElementById("unused-pdf-select-all").click();
+  harness.directories.delete("/dest");
+  await failedDialog.document.getElementById("unused-pdf-trash").listeners.command();
+  await failedPreview;
+  assert.equal(failedDialog.closed, true);
+  assert.equal(harness.files.has("/dest/three.pdf"), true);
+  assert.equal(alerts.length, 1);
+  assert.equal(harness.logs.at(-1)[0], "Unused PDF cleanup failed");
 });
 
 test("scan stops when its settings session is cancelled", async () => {

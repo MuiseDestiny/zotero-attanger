@@ -334,6 +334,7 @@ be inspected in **Settings > Advanced > Config Editor**.
 | Remove diacritics                           | `removeDiacritics`                                                                    | `false`                                                   |
 | Naming exceptions                           | `filenameAsPrefixRules`, `filenameSkipRenameRules`, `filenameSkipAutoMoveRenameRules` | empty                                                     |
 | Shortcuts                                   | `<command>.shortcut`, `<command>.shortcut.enable`                                     | see [Keyboard Shortcuts](#keyboard-shortcuts)             |
+| Advanced > Hide notifications                | `hideNotifications`                                                                  | `false`                                                   |
 | Open Using apps                             | `openUsing`                                                                           | empty list                                                |
 
 `<command>` is `attachNewFile`, `matchAttachment`, `renameAttachment`,

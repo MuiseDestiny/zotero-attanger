@@ -108,7 +108,8 @@
     #zotero-prefpane-__addonRef__ .attanger-pref-details[open] > summary {
       border-bottom: 1px solid var(--attanger-line);
     }
-    #zotero-prefpane-__addonRef__ summary:focus-visible {
+    #zotero-prefpane-__addonRef__ summary:focus-visible,
+    #zotero-prefpane-__addonRef__ #hide-notifications-help:focus-visible {
       outline: 2px solid var(--color-focus-border, var(--attanger-accent));
       outline-offset: -2px;
       border-radius: var(--attanger-panel-radius);
@@ -319,6 +320,32 @@
     }
     #zotero-prefpane-__addonRef__ #relative-destination-help:hover {
       opacity: 1;
+    }
+    #zotero-prefpane-__addonRef__ #hide-notifications-setting {
+      display: grid;
+      grid-template-columns: minmax(0, max-content) 16px minmax(0, 1fr);
+    }
+    #zotero-prefpane-__addonRef__ #hide-notifications-setting > checkbox {
+      min-width: 0;
+      margin-inline-end: 0;
+    }
+    #zotero-prefpane-__addonRef__ #hide-notifications-help {
+      display: inline-flex;
+      opacity: 0.65;
+      cursor: pointer;
+    }
+    #zotero-prefpane-__addonRef__ #hide-notifications-help:is(:hover, :focus) {
+      opacity: 1;
+    }
+    #zotero-prefpane-__addonRef__ #hide-notifications-help:focus-visible {
+      outline-offset: 2px;
+    }
+    #zotero-prefpane-__addonRef__ #hide-notifications-explanation {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+    #zotero-prefpane-__addonRef__ #hide-notifications-help:not(:focus) + #hide-notifications-explanation {
+      display: none;
     }
     /* Option groups read as labelled lists, not nested boxes. */
     #zotero-prefpane-__addonRef__ .attanger-group {
@@ -1268,6 +1295,64 @@
           preference="extensions.zotero.__addonRef__.moveAttachment.shortcut"
         >
         </html:input>
+      </hbox>
+    </vbox>
+  </html:details>
+
+  <html:details id="attachment-advanced-settings" class="attanger-pref-details">
+    <html:summary>
+      <html:span class="attanger-section-badge" aria-hidden="true">
+        <html:span class="attanger-icon" data-icon="file-cog"></html:span>
+      </html:span>
+      <html:span class="attanger-summary-copy">
+        <html:span
+          class="attanger-summary-title"
+          data-l10n-id="advanced-title"
+        ></html:span>
+        <html:span
+          class="attanger-summary-note"
+          data-l10n-id="advanced-summary"
+        ></html:span>
+      </html:span>
+    </html:summary>
+    <vbox>
+      <hbox id="hide-notifications-setting" class="attanger-setting-row">
+        <checkbox
+          native="true"
+          data-l10n-id="hide-notifications"
+          preference="extensions.zotero.__addonRef__.hideNotifications"
+        />
+        <hbox
+          id="hide-notifications-help"
+          role="img"
+          align="center"
+          tabindex="0"
+          data-l10n-id="hide-notifications-help"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="lucide lucide-circle-question-mark-icon lucide-circle-question-mark"
+            style="pointer-events: none"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <path d="M12 17h.01" />
+          </svg>
+        </hbox>
+        <description
+          id="hide-notifications-explanation"
+          class="attanger-pref-note"
+          data-l10n-id="hide-notifications-explanation"
+        ></description>
       </hbox>
     </vbox>
   </html:details>

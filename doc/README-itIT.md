@@ -347,6 +347,7 @@ configurazione**.
 | Rimuovi i segni diacritici                    | `removeDiacritics`                                                                    | `false`                                                       |
 | Eccezioni di rinomina                         | `filenameAsPrefixRules`, `filenameSkipRenameRules`, `filenameSkipAutoMoveRenameRules` | vuoto                                                         |
 | Scorciatoie                                   | `<command>.shortcut`, `<command>.shortcut.enable`                                     | vedi [Scorciatoie da tastiera](#scorciatoie-da-tastiera)      |
+| Avanzate > Nascondi notifiche                  | `hideNotifications`                                                                   | `false`                                                       |
 | App di Apri con                               | `openUsing`                                                                           | elenco vuoto                                                  |
 
 `<command>` è `attachNewFile`, `matchAttachment`, `renameAttachment`,

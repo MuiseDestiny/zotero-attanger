@@ -65,3 +65,4 @@ pref("extensions.zotero.__addonRef__.moveWithoutDeleting", false);
 pref("extensions.zotero.__addonRef__.deleteSourceAfterImport", true);
 pref("extensions.zotero.__addonRef__.syncAttachmentTitle", false);
 pref("extensions.zotero.__addonRef__.removeDiacritics", false);
+pref("extensions.zotero.__addonRef__.hideNotifications", false);

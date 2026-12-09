@@ -185,6 +185,16 @@ filename-exceptions-title = Dateitypen und Namensausnahmen
 shortcuts-title = Tastenkürzel
 shortcuts-summary = Zum Aktivieren anhaken, dann ins Feld klicken und Tastenkombination drücken
 
+advanced-title = Erweitert
+advanced-summary = Benachrichtigungen zu Anhängen
+hide-notifications =
+    .label = Benachrichtigungen ausblenden
+hide-notifications-help =
+    .tooltiptext = { -attanger-hide-notifications-explanation }
+    .aria-label = { -attanger-hide-notifications-explanation }
+hide-notifications-explanation = { -attanger-hide-notifications-explanation }
+-attanger-hide-notifications-explanation = Blendet Attangers Fortschritts-, Abschluss- und Fehlermeldungen aus. Vorgänge mit Anhängen laufen wie gewohnt weiter. Dialoge, die eine Auswahl oder Bestätigung erfordern, werden weiterhin angezeigt.
+
 scan-unused-pdfs =
     .label = Nicht referenzierte PDFs suchen…
 scan-unused-pdfs-note = Durchsucht den Dateiablageordner und seine Unterordner nach PDFs ohne Anhangreferenz im aktuellen Zotero, einschließlich dessen Papierkorb. Dateien werden erst nach Vorschau, Auswahl und Bestätigung in den Systempapierkorb verschoben. Die Nutzung auf anderen Computern oder in anderen Apps wird nicht erkannt.

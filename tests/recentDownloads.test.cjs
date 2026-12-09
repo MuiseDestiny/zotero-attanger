@@ -275,6 +275,22 @@ test("the optional picker starts with three files across folders and imports onl
   assert.equal(harness.files.has(latest), true);
 });
 
+test("hiding notifications keeps the optional picker and still imports its selection", async (t) => {
+  const { attach, harness, opened, parent } = setup(t, {
+    prefs: { hideNotifications: true },
+  });
+  const run = attach();
+  await picker(await opened).submit();
+  await run;
+
+  assert.equal(parent.attachmentIDs.length, 1);
+  assert.deepEqual(
+    harness.calls.importFromFile.map(({ file }) => file),
+    [latest],
+  );
+  assert.equal(harness.calls.progressWindows.length, 0);
+});
+
 test("preference off still attaches the latest file without opening the picker", async (t) => {
   const { attach, harness, opens } = setup(t, {
     prefs: { confirmAttachNewFile: false },

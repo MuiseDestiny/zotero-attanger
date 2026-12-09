@@ -197,6 +197,16 @@ filename-exceptions-title = File Types and Naming Exceptions
 shortcuts-title = Keyboard Shortcuts
 shortcuts-summary = Check to enable, then click a field and press a key combination
 
+advanced-title = Advanced
+advanced-summary = Attachment notifications
+hide-notifications =
+    .label = Hide notifications
+hide-notifications-help =
+    .tooltiptext = { -attanger-hide-notifications-explanation }
+    .aria-label = { -attanger-hide-notifications-explanation }
+hide-notifications-explanation = { -attanger-hide-notifications-explanation }
+-attanger-hide-notifications-explanation = Hides Attanger’s progress, completion, and failure notifications. Attachment operations continue as usual, and dialogs that need your selection or confirmation still appear.
+
 scan-unused-pdfs =
     .label = Scan unreferenced PDFs…
 scan-unused-pdfs-note = Scan the file storage directory and its subfolders for PDFs not referenced by any attachment in the current Zotero, including its trash. Review and select files before moving them to the system Trash. Files used by other computers or apps cannot be detected.

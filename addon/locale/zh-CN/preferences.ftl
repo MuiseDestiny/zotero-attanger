@@ -197,6 +197,16 @@ filename-exceptions-title = 文件类型与命名例外
 shortcuts-title = 快捷键
 shortcuts-summary = 勾选启用，点击输入框后按下组合键
 
+advanced-title = 高级
+advanced-summary = 附件通知
+hide-notifications =
+    .label = 不显示通知
+hide-notifications-help =
+    .tooltiptext = { -attanger-hide-notifications-explanation }
+    .aria-label = { -attanger-hide-notifications-explanation }
+hide-notifications-explanation = { -attanger-hide-notifications-explanation }
+-attanger-hide-notifications-explanation = 隐藏 Attanger 的进度、完成和失败通知。附件操作照常执行，需要你选择或确认的对话框仍会显示。
+
 scan-unused-pdfs =
     .label = 扫描未引用的 PDF…
 scan-unused-pdfs-note = 扫描文件存储目录及其子文件夹，查找当前 Zotero 中没有附件引用的 PDF（回收站中的附件也算引用）。预览并勾选确认后才会移至系统废纸篓；无法判断其他电脑或软件是否仍在使用这些文件。

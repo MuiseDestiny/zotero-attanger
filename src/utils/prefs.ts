@@ -9,6 +9,10 @@ export function getPref(key: string) {
   return Zotero.Prefs.get(`${config.prefsPrefix}.${key}`, true);
 }
 
+export function areNotificationsHidden() {
+  return getPref("hideNotifications") === true;
+}
+
 /**
  * Set preference value.
  * Wrapper of `Zotero.Prefs.set`.

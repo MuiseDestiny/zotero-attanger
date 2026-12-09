@@ -1762,24 +1762,57 @@ test("repeated matching clicks reuse the active progress window and preserve the
   assert.equal(harness.calls.progressWindows.length, 1);
   assert.equal(harness.clock.tasks.size, 0);
 
-  await invoke();
-
+  const second = invoke();
   assert.equal(harness.calls.progressWindows.length, 2);
+  harness.setPref("hideNotifications", true);
+  await second;
+  assert.equal(harness.calls.progressWindows[1].shown, 1);
+  assert.equal(harness.calls.progressWindows[1].closed, true);
   assert.deepEqual(importedFiles(), [
     { file: source, parentItemID: firstParent.id },
     { file: source, parentItemID: nextParent.id },
   ]);
 });
 
-test("matching reports a scan failure and releases the running guard for retry", async () => {
+test("matching without notifications still prevents duplicate runs and imports the attachment", async () => {
   const source = `/source/${articleTitle}.pdf`;
-  setup({ files: [source] });
+  setup({ files: [source], prefs: { hideNotifications: true } });
+  const parent = createArticle({ title: articleTitle });
+  harness.selectedItems = [parent];
+  const invoke = command();
+  await Promise.all([invoke(), invoke()]);
+  assert.deepEqual(importedFiles(), [{ file: source, parentItemID: parent.id }]);
+  assert.equal(harness.calls.progressWindows.length, 0);
+  assert.ok(
+    harness.logs.some(([text]) => text === "Attachment matching is already running"),
+  );
+
+  harness.setPref("hideNotifications", false);
+  await invoke();
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(matchSummary().duplicates, 1);
+});
+
+test("matching logs a scan failure with notifications hidden and reports it again after re-enabling them", async () => {
+  const source = `/source/${articleTitle}.pdf`;
+  setup({ files: [source], prefs: { hideNotifications: true } });
   harness.selectedItems = [createArticle({ title: articleTitle })];
   const iterate = Zotero.File.iterateDirectory;
   Zotero.File.iterateDirectory = async () => {
     throw new Error("Source folder unavailable");
   };
 
+  await command()();
+  assert.equal(harness.calls.progressWindows.length, 0);
+  assert.ok(
+    harness.logs.some(
+      ([text, error]) =>
+        text === "Attachment matching failed" &&
+        error.message === "Source folder unavailable",
+    ),
+  );
+
+  harness.setPref("hideNotifications", false);
   await command()();
 
   assert.equal(

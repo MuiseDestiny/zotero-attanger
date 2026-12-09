@@ -185,6 +185,16 @@ filename-exceptions-title = Tipi di file ed eccezioni di rinomina
 shortcuts-title = Scorciatoie da tastiera
 shortcuts-summary = Spunta per attivare, poi fai clic nel campo e premi la combinazione di tasti
 
+advanced-title = Avanzate
+advanced-summary = Notifiche sugli allegati
+hide-notifications =
+    .label = Nascondi notifiche
+hide-notifications-help =
+    .tooltiptext = { -attanger-hide-notifications-explanation }
+    .aria-label = { -attanger-hide-notifications-explanation }
+hide-notifications-explanation = { -attanger-hide-notifications-explanation }
+-attanger-hide-notifications-explanation = Nasconde le notifiche di avanzamento, completamento ed errore di Attanger. Le operazioni sugli allegati proseguono normalmente. Le finestre che richiedono una scelta o una conferma continuano a comparire.
+
 scan-unused-pdfs =
     .label = Cerca PDF senza riferimenti…
 scan-unused-pdfs-note = Cerca nella cartella di archiviazione e nelle sottocartelle i PDF non referenziati da allegati nello Zotero corrente, incluso il cestino. I file vengono spostati nel cestino di sistema solo dopo anteprima, selezione e conferma. Non è possibile rilevare l’uso da altri computer o applicazioni.

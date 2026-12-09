@@ -1,7 +1,7 @@
 /*eslint no-constant-condition: ["error", { "checkLoops": false }]*/
 import { getString } from "../utils/locale";
 import { config } from "../../package.json";
-import { getPref, setPref } from "../utils/prefs";
+import { areNotificationsHidden, getPref, setPref } from "../utils/prefs";
 import { waitUntil } from "../utils/wait";
 import { finishAttachmentTitleEdit } from "../utils/window";
 import {
@@ -79,6 +79,7 @@ const MOVE_MENU_ID = "attanger-move-attachment";
 const UNDO_MOVE_MENU_ID = "attanger-undo-move-attachment";
 const PDF_RECOGNIZER_TIMEOUT_MS = 30_000;
 const EXTERNAL_COPY_DEBOUNCE_MS = 1000;
+let attachmentMatchRunning = false;
 let attachmentMatchProgress:
   | InstanceType<typeof ztoolkit.ProgressWindow>
   | undefined;
@@ -627,12 +628,12 @@ export default class Menu {
     ) {
       return;
     }
-    this.reportedCopyProblems.set(attachment.id, message);
-    showMoveMessage(
+    const notice = showMoveMessage(
       getString(message, {
         args: { title: attachment.getDisplayTitle() },
       }),
     );
+    if (notice) this.reportedCopyProblems.set(attachment.id, message);
   }
 
   private init() {
@@ -1208,10 +1209,28 @@ function getAttachmentItems(hasParent = true) {
   return attachmentItems;
 }
 
-async function matchAttachment() {
+function getAttachmentMatchProgress() {
   if (attachmentMatchProgress) {
+    if (areNotificationsHidden()) {
+      attachmentMatchProgress.close();
+      attachmentMatchProgress = undefined;
+    }
+    return attachmentMatchProgress;
+  }
+  attachmentMatchProgress = createProgressWindow(config.addonName, {
+    closeTime: -1,
+    closeOtherProgressWindows: true,
+  })?.createLine({
+    text: getString("attachment-match-starting"),
+    type: "default",
+  });
+  return attachmentMatchProgress;
+}
+
+async function matchAttachment() {
+  if (attachmentMatchRunning) {
     ztoolkit.log("Attachment matching is already running");
-    attachmentMatchProgress.show();
+    getAttachmentMatchProgress()?.show();
     return;
   }
   const items = ZoteroPane.getSelectedItems().filter(
@@ -1222,37 +1241,33 @@ async function matchAttachment() {
       canEditAttachment(i),
   );
   if (!items.length) return;
-  const progress = new ztoolkit.ProgressWindow(config.addonName, {
-    closeTime: -1,
-    closeOtherProgressWindows: true,
-  });
-  attachmentMatchProgress = progress;
+  attachmentMatchRunning = true;
   try {
-    progress
-      .createLine({
-        text: getString("attachment-match-starting"),
-        type: "default",
-      })
-      .show();
+    getAttachmentMatchProgress()?.show();
     const summary = await matchSelectedAttachments(items, (key, args) => {
-      progress.changeLine({ text: getString(key, { args }) });
+      getAttachmentMatchProgress()?.changeLine({
+        text: getString(key, { args }),
+      });
     });
     if (summary) {
-      progress
-        .changeLine({
+      getAttachmentMatchProgress()
+        ?.changeLine({
           text: getString("attachment-match-summary", { args: summary }),
         })
-        .show();
-      progress.startCloseTimer(6000);
+        .show()
+        .startCloseTimer(6000);
     } else {
-      progress.close();
+      attachmentMatchProgress?.close();
     }
   } catch (error) {
     ztoolkit.log("Attachment matching failed", error);
-    progress.changeLine({ text: getString("attachment-match-failed") }).show();
-    progress.startCloseTimer(6000);
+    getAttachmentMatchProgress()
+      ?.changeLine({ text: getString("attachment-match-failed") })
+      .show()
+      .startCloseTimer(6000);
   } finally {
     attachmentMatchProgress = undefined;
+    attachmentMatchRunning = false;
   }
 }
 
@@ -1805,11 +1820,11 @@ async function canAutoRenameLinkedAttachment(attItem: Zotero.Item) {
 }
 
 function showLinkedAttachmentRenameError(attItem: Zotero.Item) {
-  new ztoolkit.ProgressWindow("Attanger", {
+  createProgressWindow("Attanger", {
     closeTime: 5000,
     closeOtherProgressWindows: true,
   })
-    .createLine({
+    ?.createLine({
       text: getString("rename-linked-attachment-error", {
         args: { title: attItem.getField("title") as string },
       }),
@@ -2662,11 +2677,11 @@ function showAttachmentMatchMessage(
   key: string,
   args: Record<string, unknown>,
 ) {
-  new ztoolkit.ProgressWindow(config.addonName, {
+  createProgressWindow(config.addonName, {
     closeTime: 6000,
     closeOtherProgressWindows: true,
   })
-    .createLine({ text: getString(key, { args }), type: "default" })
+    ?.createLine({ text: getString(key, { args }), type: "default" })
     .show();
 }
 
@@ -2791,12 +2806,19 @@ function checkFileType(attItem: Zotero.Item, filename?: string) {
     .includes(fileType);
 }
 
+function createProgressWindow(
+  ...args: ConstructorParameters<typeof ztoolkit.ProgressWindow>
+) {
+  if (areNotificationsHidden()) return;
+  return new ztoolkit.ProgressWindow(...args);
+}
+
 function showRenameMessage(text: string) {
-  new ztoolkit.ProgressWindow("Attanger", {
+  createProgressWindow("Attanger", {
     closeTime: 5000,
     closeOtherProgressWindows: true,
   })
-    .createLine({
+    ?.createLine({
       text,
       icon: addon.data.icons.renameAttachment,
     })
@@ -2804,11 +2826,11 @@ function showRenameMessage(text: string) {
 }
 
 function showMoveMessage(text: string) {
-  new ztoolkit.ProgressWindow("Attanger", {
+  return createProgressWindow("Attanger", {
     closeTime: 5000,
     closeOtherProgressWindows: true,
   })
-    .createLine({
+    ?.createLine({
       text,
       icon: addon.data.icons.renameMoveAttachment,
     })
@@ -2825,10 +2847,11 @@ function showAttachmentItem(attItem: Zotero.Item) {
   if (!attItem) {
     return;
   }
-  const popupWin = new ztoolkit.ProgressWindow("Attanger", {
+  const popupWin = createProgressWindow("Attanger", {
     closeTime: -1,
     closeOtherProgressWindows: true,
   });
+  if (!popupWin) return;
   // 显示父行
   if (attItem && attItem.isTopLevelItem()) {
     popupWin
@@ -2941,8 +2964,8 @@ async function checkDir(
   let dir = getPref(prefName);
   if (typeof dir !== "string" || !(await pathExists(dir, "directory"))) {
     if (silent) {
-      new ztoolkit.ProgressWindow(config.addonName, { closeTime: 4000 })
-        .createLine({
+      createProgressWindow(config.addonName, { closeTime: 4000 })
+        ?.createLine({
           text: getString(`dir-not-set-${prefName}`),
           type: "default",
         })
@@ -2963,8 +2986,8 @@ async function checkDir(
       setPref(prefName, dir);
       return dir;
     } else {
-      new ztoolkit.ProgressWindow(config.addonName)
-        .createLine({ text: "No valid path set", type: "default" })
+      createProgressWindow(config.addonName)
+        ?.createLine({ text: "No valid path set", type: "default" })
         .show();
       return false;
     }
