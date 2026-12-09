@@ -178,8 +178,10 @@ rimosse.
   nome file, estensione inclusa. Anche se disattivata, un titolo uguale al
   vecchio nome file o il titolo generico «PDF» viene aggiornato.
 - **Sottocartella** (modalità esterne): **Per collezione Zotero**
-  (`{{collection}}`, predefinita), **Per anno** (`{{year}}`), **Nessuna
-  sottocartella** oppure **Modello personalizzato...**, che mostra **Modello
+  (`{{collection}}`, predefinita), **Per anno** (`{{year}}`),
+  **Per tipo di elemento** (`{{itemType localize="true"}}`, nella lingua
+  dell'interfaccia di Zotero), **Nessuna sottocartella** oppure
+  **Modello personalizzato...**, che mostra **Modello
   di sottocartella** e **Interpretare le barre (/) nelle variabili come
   delimitatori di sottocartelle** (attiva per impostazione predefinita).
 - **Esempio di percorso** (**Esempio di nome file** in Solo archivio Zotero):

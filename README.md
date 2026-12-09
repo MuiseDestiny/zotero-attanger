@@ -23,8 +23,9 @@ English | [简体中文](doc/README-zhCN.md) | [Deutsch](doc/README-de.md) | [It
   copy in an external folder.
 - **Native renaming**: rename attachments with Zotero's filename format, with
   optional title sync, diacritics removal, and regex-based exceptions.
-- **Folder layouts**: build subfolders from collections, years, or any Zotero
-  template variable; a `/` in a value can create nested folders.
+- **Folder layouts**: build subfolders from collections, years, localized item
+  types, or any Zotero template variable. A `/` in a value can create nested
+  folders.
 - **Download folders**: attach the newest download to an item or collection,
   or match a batch of PDFs to the selected items by title.
 - **Automatic processing**: attachments added through Attanger, drag and drop,
@@ -176,9 +177,11 @@ removed.
   is off, a title equal to the old filename, or the generic title "PDF", is
   updated.
 - **Subfolder** (external modes): **By Zotero collection** (`{{collection}}`,
-  the default), **By year** (`{{year}}`), **No subfolders**, or **Custom
-  template...**, which shows **Subfolder Template** and **Parse forward slashes
-  (/) in variables as subfolder delimiters** (on by default).
+  the default), **By year** (`{{year}}`), **By item type**
+  (`{{itemType localize="true"}}`, using Zotero's display language),
+  **No subfolders**, or **Custom template...**, which shows **Subfolder
+  Template** and **Parse forward slashes (/) in variables as subfolder
+  delimiters** (on by default).
 - **Output path example** (**Filename example** in Zotero Storage Only): a
   live preview for a sample item by Wang, 2026, "Learning representations", in
   the collection "Machine Learning". It never changes real attachments, and it
@@ -367,6 +370,7 @@ Attachment**, **Copy Attachment**, and **Undo Copy Attachment** instead.
   [Reconnect an existing library](#reconnect-an-existing-library).
 - **Rename Attachment**: renames the child attachments in the selection with
   Zotero's filename format. Standalone attachments are skipped.
+- For PDFs linked into a custom subfolder of `storage` by older versions, choose a destination outside `storage` and use **Move Attachment**. With **Keep Original File** off, a verified, unreferenced old PDF goes to the system Trash. This does not clean up files left by earlier moves.
 - **Move Attachment** / **Sync External Copy**: moves files into the File
   Storage Directory, or creates and updates their external copies. Standalone
   attachments are included.

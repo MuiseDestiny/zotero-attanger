@@ -137,6 +137,7 @@ organizing-rules-summary = { $mode ->
    *[external] Sottocartella: { $layout ->
         [collection] Per collezione
         [year] Per anno
+        [item-type] Per tipo di elemento
         [flat] Nessuna
        *[custom] { $template }
         } · Nome file: { $rename ->
@@ -150,6 +151,8 @@ subfolder-layout-collection =
     .label = Per collezione Zotero
 subfolder-layout-year =
     .label = Per anno
+subfolder-layout-item-type =
+    .label = Per tipo di elemento
 subfolder-layout-flat =
     .label = Nessuna sottocartella
 subfolder-layout-custom =

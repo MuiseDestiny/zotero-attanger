@@ -147,6 +147,7 @@ organizing-rules-summary = { $mode ->
    *[external] 子目录：{ $layout ->
         [collection] 按分类
         [year] 按年份
+        [item-type] 按条目类型
         [flat] 不使用子目录
        *[custom] { $template }
         } · 文件名：{ $rename ->
@@ -160,6 +161,8 @@ subfolder-layout-collection =
     .label = 按 Zotero 分类
 subfolder-layout-year =
     .label = 按年份
+subfolder-layout-item-type =
+    .label = 按条目类型
 subfolder-layout-flat =
     .label = 不使用子目录
 subfolder-layout-custom =

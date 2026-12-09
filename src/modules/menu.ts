@@ -56,6 +56,7 @@ import {
   usesRelativeDestination,
   type RelativeAttachmentDestination,
 } from "./attachmentDestination";
+import { trashLegacyLinkedSource } from "./unusedPDFs";
 import { getConfiguredSourceDirs } from "../utils/sourceDirs";
 import { createLinkedReplacementForStoredAttachment } from "./attachmentConversions";
 import { getRecentDownloads, type RecentDownload } from "./recentDownloads";
@@ -2395,12 +2396,26 @@ async function moveLinkedAttachment(
           throw new Error("Linked attachment did not accept the destination");
         }
       }
-      if (
-        getPref("moveWithoutDeleting") !== true &&
-        (!destination || isCurrentRelativeDestination(destination)) &&
-        (await removeMovedSource(sourcePath, copied.sourceFingerprint, attItem))
-      ) {
-        await removeEmptyFolder(PathUtils.parent(sourcePath) as string);
+      if (getPref("moveWithoutDeleting") !== true && !moveCancelled()) {
+        if (isZoteroStoragePath(sourcePath)) {
+          let removed = false;
+          try {
+            removed = await trashLegacyLinkedSource(
+              sourcePath,
+              copied.path,
+              copied.sourceFingerprint,
+              moveCancelled,
+            );
+          } catch (error) {
+            ztoolkit.log("Legacy linked source retained", error);
+          }
+          if (!removed && !moveCancelled())
+            showMoveMessage(getString("legacy-source-retained"));
+        } else if (
+          await removeMovedSource(sourcePath, copied.sourceFingerprint, attItem)
+        ) {
+          await removeEmptyFolder(PathUtils.parent(sourcePath) as string);
+        }
       }
       return attItem;
     }

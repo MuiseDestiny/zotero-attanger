@@ -80,6 +80,28 @@ test("external link moves follow the current Zotero root and create the destinat
   assert.equal(harness.prefs.get(`${PREF_PREFIX}.destDir`), "/dest");
 });
 
+test("localized item types become subfolders in the linked attachment path", async () => {
+  const template = '{{itemType localize="true"}}';
+  const attachment = setup({
+    prefs: { subfolderFormat: template },
+    formatFilename(item, { formatString }) {
+      assert.equal(item.itemType, "book");
+      assert.equal(formatString, template);
+      return "图书";
+    },
+  });
+  attachment.parentItem.itemType = "book";
+
+  const link = await harness.module.moveFile(attachment);
+  const targetPath = "/cloud/Attanger/Archives/图书/paper.pdf";
+  assert.equal(
+    link?.attachmentPath,
+    "attachments:Attanger/Archives/图书/paper.pdf",
+  );
+  assert.equal(await link.getFilePathAsync(), targetPath);
+  assert.equal(harness.fileContents.get(targetPath)?.toString(), "PDF bytes");
+});
+
 test("an existing link in the destination is made relative without copying its file", async () => {
   const attachment = setup({
     directories: ["/cloud/Attanger", "/cloud/Attanger/Archives"],
