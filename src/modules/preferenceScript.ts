@@ -464,11 +464,18 @@ function renderExtraSourceDirs(session: PrefsSession, doc: PrefsDocument) {
   }
 }
 
+const subfolderPresets: Record<string, string> = {
+  collection: "{{collection}}",
+  year: "{{year}}",
+  "item-type": '{{itemType localize="true"}}',
+  flat: "",
+};
+
 function getSubfolderLayout(template: string) {
-  if (template === "{{collection}}") return "collection";
-  if (template === "{{year}}") return "year";
-  if (!template) return "flat";
-  return "custom";
+  const preset = Object.entries(subfolderPresets).find(
+    ([, format]) => format === template,
+  );
+  return preset?.[0] ?? "custom";
 }
 
 function updateOrganizingRules(doc: PrefsDocument, session: PrefsSession) {
@@ -969,13 +976,8 @@ function bindPrefEvents(session: PrefsSession) {
     if (!subfolderLayout) return;
     const layout = subfolderLayout.value;
     session.customSubfolder = layout === "custom";
-    const presets: Record<string, string> = {
-      collection: "{{collection}}",
-      year: "{{year}}",
-      flat: "",
-    };
-    if (Object.prototype.hasOwnProperty.call(presets, layout)) {
-      setPref("subfolderFormat", presets[layout]);
+    if (Object.prototype.hasOwnProperty.call(subfolderPresets, layout)) {
+      setPref("subfolderFormat", subfolderPresets[layout]);
     }
     await updatePrefsUI();
     if (layout === "custom" && isPrefsSessionActive(session))

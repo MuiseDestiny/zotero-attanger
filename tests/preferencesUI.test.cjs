@@ -672,6 +672,7 @@ test("folder presets persist actual templates and choosing custom does not erase
   for (const [layout, value] of [
     ["collection", "{{collection}}"],
     ["year", "{{year}}"],
+    ["item-type", '{{itemType localize="true"}}'],
     ["flat", ""],
   ]) {
     selector.value = layout;
@@ -689,6 +690,30 @@ test("folder presets persist actual templates and choosing custom does not erase
   await template.emit("change");
   assert.equal(harness.getPref("subfolderFormat"), "{{collection}}/{{year}}");
   assert.equal(selector.value, "custom");
+  assertNoFileOperations();
+});
+
+test("the saved localized item-type preset previews its folder through Zotero's formatter", async () => {
+  const template = '{{itemType localize="true"}}';
+  setup({
+    prefs: {
+      workMode: "linked",
+      destDir: "/dest",
+      subfolderFormat: template,
+    },
+    formatFilename(item, { formatString }) {
+      assert.equal(item.itemType, "journalArticle");
+      assert.equal(formatString, template);
+      return "期刊文章";
+    },
+  });
+  await harness.register();
+  assert.equal(harness.node("subfolder-layout").value, "item-type");
+  assert.equal(harness.node("subfolder-custom-settings").hidden, true);
+  assert.equal(
+    harness.node("rule-preview-value").textContent,
+    "/dest/期刊文章/paper-2026.pdf",
+  );
   assertNoFileOperations();
 });
 

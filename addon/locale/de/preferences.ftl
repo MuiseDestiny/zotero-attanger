@@ -137,6 +137,7 @@ organizing-rules-summary = { $mode ->
    *[external] Unterordner: { $layout ->
         [collection] Nach Sammlung
         [year] Nach Jahr
+        [item-type] Nach Eintragstyp
         [flat] Keine
        *[custom] { $template }
         } · Dateiname: { $rename ->
@@ -150,6 +151,8 @@ subfolder-layout-collection =
     .label = Nach Zotero-Sammlung
 subfolder-layout-year =
     .label = Nach Jahr
+subfolder-layout-item-type =
+    .label = Nach Eintragstyp
 subfolder-layout-flat =
     .label = Keine Unterordner
 subfolder-layout-custom =

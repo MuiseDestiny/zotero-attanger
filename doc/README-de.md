@@ -180,8 +180,10 @@ entfernt.
   die Option aus ist, wird ein Titel aktualisiert, der dem alten Dateinamen
   oder dem allgemeinen Titel „PDF“ entspricht.
 - **Unterordner** (externe Modi): **Nach Zotero-Sammlung** (`{{collection}}`,
-  Standard), **Nach Jahr** (`{{year}}`), **Keine Unterordner** oder **Eigene
-  Vorlage...**; letztere zeigt **Unterordner-Vorlage** und **Schrägstriche (/)
+  Standard), **Nach Jahr** (`{{year}}`), **Nach Eintragstyp**
+  (`{{itemType localize="true"}}`, in der Anzeigesprache von Zotero),
+  **Keine Unterordner** oder **Eigene Vorlage...**. Letztere zeigt
+  **Unterordner-Vorlage** und **Schrägstriche (/)
   in Variablen als Unterverzeichnis-Trennzeichen interpretieren**
   (standardmäßig an).
 - **Beispiel-Ausgabepfad** (**Beispiel-Dateiname** bei Nur Zotero-Speicher):
