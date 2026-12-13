@@ -142,6 +142,89 @@ test("an unchanged automatic rename preserves a custom title, and the manual com
   menu.dispose();
 });
 
+function openTitleEditor(attachment) {
+  const editor = {
+    item: attachment,
+    titleField: { focused: true, value: attachment.getField("title") },
+    async blurOpenField() {
+      if (!this.titleField.focused) return;
+      this.titleField.focused = false;
+      attachment.setField("title", this.titleField.value);
+      await attachment.saveTx();
+    },
+  };
+  Zotero.getMainWindows = () => [
+    {
+      document: {
+        getElementById: () => null,
+        activeElement: {
+          closest: (selector) =>
+            selector === "item-pane-header" ? editor : null,
+        },
+      },
+    },
+  ];
+  return editor;
+}
+
+test("an added PDF keeps its synced title when the focused editor later blurs", async () => {
+  harness = createHarness({
+    autoRenameFiles: true,
+    baseName: "Paper",
+    prefs: { workMode: "stored", syncAttachmentTitle: true },
+  });
+  const attachment = createAttachment(harness, {
+    mode: "imported",
+    parent: createRegularItem(harness),
+    path: "/storage/PAPER001/Paper.pdf",
+    title: "PDF",
+  });
+  const menu = new harness.module.default();
+  const editor = openTitleEditor(attachment);
+
+  await harness.notify("add", [attachment.id]);
+  await harness.clock.runAll();
+  assert.deepEqual(attachment.calls.rename, []);
+  assert.equal(attachment.getField("title"), "Paper.pdf");
+  assert.equal(editor.titleField.focused, true);
+
+  await editor.blurOpenField();
+  assert.equal(attachment.getField("title"), "Paper.pdf");
+  menu.dispose();
+});
+
+for (const [scenario, draft] of [
+  ["refreshes an untouched title editor", null],
+  ["preserves an in-progress edit", "Supplementary material"],
+]) {
+  test(`automatic linked rename ${scenario}`, async () => {
+    harness = createHarness({
+      baseName: "Updated",
+      prefs: { autoRenameOnModify: true, autoRenameOnModifyDebounceMs: 0 },
+    });
+    const parent = createRegularItem(harness);
+    const attachment = createAttachment(harness, {
+      mode: "linked",
+      parent,
+      path: "/library/old.pdf",
+      title: "PDF",
+    });
+    const menu = new harness.module.default();
+    const editor = openTitleEditor(attachment);
+    if (draft) editor.titleField.value = draft;
+
+    await harness.notify("modify", [parent.id]);
+    await harness.clock.runAll();
+    assert.deepEqual(attachment.calls.rename, ["Updated.pdf"]);
+    assert.equal(attachment.getField("title"), "Updated.pdf");
+    assert.equal(editor.titleField.focused, true);
+
+    await editor.blurOpenField();
+    assert.equal(attachment.getField("title"), draft ?? "Updated.pdf");
+    menu.dispose();
+  });
+}
+
 for (const command of ["rename-move-attachment", "rename-attachment"]) {
   test(`${command} saves the open title editor before syncing an already named stored PDF`, async () => {
     harness = createHarness({
@@ -155,27 +238,7 @@ for (const command of ["rename-move-attachment", "rename-attachment"]) {
       path: "/storage/PAPER001/Existing filename.pdf",
       title: "PDF",
     });
-    let editorOpen = true;
-    const editor = {
-      item: attachment,
-      async blurOpenField() {
-        if (!editorOpen) return;
-        editorOpen = false;
-        attachment.setField("title", "PDF");
-        await attachment.saveTx();
-      },
-    };
-    Zotero.getMainWindows = () => [
-      {
-        document: {
-          getElementById: () => null,
-          activeElement: {
-            closest: (selector) =>
-              selector === "item-pane-header" ? editor : null,
-          },
-        },
-      },
-    ];
+    const editor = openTitleEditor(attachment);
     harness.selectedItems = [attachment];
     const menu = new harness.module.default();
     const rootMenu = harness.menuRegistrations.find(
@@ -187,6 +250,7 @@ for (const command of ["rename-move-attachment", "rename-attachment"]) {
       .commandListener();
     assert.equal(attachment.getField("title"), "Existing filename.pdf");
 
+    assert.equal(editor.titleField.focused, false);
     await editor.blurOpenField(); // Opening the PDF blurs a still-open editor.
     assert.equal(attachment.getField("title"), "Existing filename.pdf");
     assert.deepEqual(attachment.calls.rename, []);

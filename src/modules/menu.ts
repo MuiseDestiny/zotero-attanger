@@ -3,7 +3,10 @@ import { getString } from "../utils/locale";
 import { config } from "../../package.json";
 import { areNotificationsHidden, getPref, setPref } from "../utils/prefs";
 import { waitUntil } from "../utils/wait";
-import { finishAttachmentTitleEdit } from "../utils/window";
+import {
+  finishAttachmentTitleEdit,
+  syncAttachmentTitle,
+} from "../utils/window";
 import {
   registerShortcut,
   isShortcutEnabled,
@@ -1934,7 +1937,7 @@ async function renameFileInternal(
       shouldUpdateTitle &&
       origTitle !== origFilename
     ) {
-      attItem.setField("title", origFilename);
+      syncAttachmentTitle(attItem, origFilename);
       await attItem.saveTx();
     }
     return attItem;
@@ -1980,7 +1983,7 @@ async function renameFileInternal(
       origTitle,
       actualFilename,
     });
-    attItem.setField("title", actualFilename);
+    syncAttachmentTitle(attItem, actualFilename);
   }
   await attItem.saveTx();
   return attItem;
