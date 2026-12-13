@@ -99,62 +99,15 @@ function createDocument() {
   return doc;
 }
 
-// Mirrors zotero-plugin-toolkit 5.0.1 MenuManager.register: it writes
-// hidden/disabled/checked as "false" strings and re-applies them on showing.
-function createToolkit(doc, popup) {
-  const ui = {
-    createElement(_doc, tag, props) {
-      const node = new FakeElement(doc, tag);
-      if (props.id) node.setAttribute("id", props.id);
-      for (const [key, value] of Object.entries(props.attributes || {}))
-        if (value !== undefined) node.setAttribute(key, String(value));
-      return node;
-    },
-  };
-  const manager = {
-    ui,
-    getGlobal: () => doc,
-    register(_target, options) {
-      const build = (option) => {
-        const node = this.ui.createElement(doc, option.tag, {
-          id: option.id,
-          attributes: {
-            label: option.label || "",
-            hidden: Boolean(option.hidden),
-            disabled: Boolean(option.disabled),
-            ...(option.tag === "menuitem"
-              ? { type: option.type || "", checked: option.checked || false }
-              : {}),
-          },
-        });
-        if (option.onShowing)
-          popup.addEventListener("popupshowing", () => option.onShowing(node));
-        if (option.tag === "menu") {
-          const subPopup = this.ui.createElement(doc, "menupopup", {});
-          for (const child of option.children || [])
-            subPopup.appendChild(build(child));
-          node.appendChild(subPopup);
-        }
-        return node;
-      };
-      popup.appendChild(build(options));
-    },
-    unregisterAll() {
-      popup.children.length = 0;
-    },
-  };
-  return { Menu: manager };
-}
-
 function setup(zotero) {
   global.Zotero = zotero;
   const doc = createDocument();
   const popup = new FakeElement(doc, "menupopup");
   popup.setAttribute("id", "zotero-itemmenu");
   doc.documentElement.appendChild(popup);
-  const toolkit = createToolkit(doc, popup);
-  const { installToolkitMenuCompatibility } = loadModule();
-  installToolkitMenuCompatibility(toolkit);
+  const { LegacyMenu } = loadModule();
+  const toolkit = { Menu: new LegacyMenu() };
+  toolkit.Menu.attach(doc);
   return { doc, popup, toolkit };
 }
 
@@ -229,4 +182,123 @@ test("Zotero 11 on macOS scopes menu icons by id; Zotero 7-10 add no stylesheet"
       );
     }
   }
+});
+
+test("Zotero 10 menus update per window and remove commands and popup listeners", () => {
+  const { doc, popup, toolkit } = setup({ version: "10.0.10" });
+  const second = createDocument();
+  const otherPopup = new FakeElement(second, "menupopup");
+  otherPopup.setAttribute("id", "zotero-itemmenu");
+  second.documentElement.appendChild(otherPopup);
+  let visible = false;
+  let commands = 0;
+  const options = {
+    tag: "menu",
+    id: "attanger-menu",
+    children: [
+      {
+        tag: "menuitem",
+        id: "run",
+        label: "Run",
+        getVisibility: () => visible,
+        commandListener: () => commands++,
+      },
+    ],
+  };
+  toolkit.Menu.register("item", options);
+  toolkit.Menu.attach(second);
+  toolkit.Menu.attach(second);
+  assert.equal(otherPopup.children.length, 1);
+  popup.emit("popupshowing");
+  const first = doc.getElementById("run");
+  assert.equal(first.getAttribute("hidden"), "true");
+  visible = true;
+  popup.emit("popupshowing");
+  assert.equal(first.hasAttribute("hidden"), false);
+  first.emit("command");
+  toolkit.Menu.detach(doc);
+  first.emit("command");
+  assert.equal(commands, 1);
+  assert.equal(popup.children.length, 0);
+  assert.equal(popup.listeners.get("popupshowing").length, 0);
+  toolkit.Menu.register("item", options);
+  assert.equal(otherPopup.listeners.get("popupshowing").length, 1);
+  assert.equal(otherPopup.children.length, 1);
+  second.getElementById("run").emit("command");
+  assert.equal(commands, 2);
+  toolkit.Menu.unregisterAll();
+  assert.equal(otherPopup.children.length, 0);
+  assert.equal(otherPopup.listeners.get("popupshowing").length, 0);
+});
+
+test("the production bundle starts without toolkit protocol handlers and keeps one set of menus and shortcuts", async () => {
+  const { esbuildOptions } = await import("../scripts/build.mjs");
+  const script = esbuild.buildSync({
+    ...esbuildOptions,
+    define: { __env__: '"production"' },
+    write: false,
+  }).outputFiles[0].text;
+  assert.doesNotMatch(
+    script,
+    /zotero:\/\/(plugin|ztoolkit-debug)|getProtocolHandler\("zotero"\)/,
+  );
+  const doc = createDocument();
+  for (const target of ["item", "collection"]) {
+    const popup = new FakeElement(doc, "menupopup");
+    popup.setAttribute("id", `zotero-${target}menu`);
+    doc.documentElement.appendChild(popup);
+  }
+  const win = Object.assign(new FakeElement(doc, "window"), {
+    document: doc,
+    AbortController,
+  });
+  const readerOwners = [];
+  const observers = new Set();
+  const Zotero = {
+    version: "10.0.10",
+    getMainWindows: () => [win],
+    getMainWindow: () => win,
+    Utilities: { randomString: () => "test" },
+    Reader: {
+      _readers: [],
+      registerEventListener: (_event, _callback, owner) =>
+        readerOwners.push(owner),
+    },
+    Plugins: {
+      addObserver: (observer) => observers.add(observer),
+      removeObserver: (observer) => observers.delete(observer),
+    },
+    Prefs: { get: (key) => (key.endsWith(".workMode") ? "stored" : undefined) },
+    PreferencePanes: { register() {} },
+    Notifier: { registerObserver: () => "observer", unregisterObserver() {} },
+  };
+  const context = {
+    Zotero,
+    rootURI: "file:///test-addon/",
+    Localization: class {
+      formatMessagesSync() {
+        return [];
+      }
+    },
+    globalThis: {
+      Zotero,
+      Services: { wm: { addListener() {}, removeListener() {} } },
+    },
+  };
+  context._globalThis = context;
+  require("node:vm").runInNewContext(script, context);
+  const { config } = require("../package.json");
+  const hooks = Zotero[config.addonInstance].hooks;
+  await hooks.onStartup();
+  await hooks.onMainWindowLoad(win);
+  assert.deepEqual(readerOwners, [config.addonID]);
+  assert.equal(win.listeners.get("keydown").length, 1);
+  assert.equal(doc.getElementById("zotero-itemmenu").children.length, 2);
+  assert.equal(doc.getElementById("zotero-collectionmenu").children.length, 1);
+  assert.equal(observers.size, 1);
+  hooks.onShutdown();
+  assert.equal(observers.size, 0);
+  assert.equal(win.listeners.get("keydown").length, 0);
+  assert.equal(doc.getElementById("zotero-itemmenu").children.length, 0);
+  assert.equal(doc.getElementById("zotero-collectionmenu").children.length, 0);
 });

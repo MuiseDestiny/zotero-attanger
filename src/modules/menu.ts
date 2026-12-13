@@ -69,8 +69,8 @@ import {
   registerContextMenu,
   usesOfficialContextMenus,
   type ContextMenuHandle,
+  type MenuitemOptions,
 } from "../utils/contextMenu";
-import type { MenuitemOptions } from "zotero-plugin-toolkit";
 
 const filenameExtRE = /\.[^.]+$/;
 const ATTANGER_MENU_ID = "attanger-menu";
@@ -819,7 +819,7 @@ export default class Menu {
         }
       });
 
-    // Zotero 11+ registers via Zotero.MenuManager; Zotero 10 keeps ztoolkit.
+    // Zotero 11+ registers via Zotero.MenuManager; older versions use XUL.
     this.buildItemMenu = () => ({
       tag: "menu",
       id: ATTANGER_MENU_ID,
@@ -1089,16 +1089,16 @@ export default class Menu {
       (Zotero.Prefs.get(`${config.addonRef}.openUsing`) as string) || "[]",
     );
     const setPref = (fileHandlerArr: string[]) => {
-      window.setTimeout(async () => {
+      window.setTimeout(() => {
+        if (this.disposed) return;
         Zotero.Prefs.set(
           `${config.addonRef}.openUsing`,
           JSON.stringify(fileHandlerArr),
         );
-        await ztoolkit.Menu.unregisterAll();
-        new Menu();
+        openUsingMenu.update(buildOpenUsingMenu(fileHandlerArr));
       });
     };
-    const openUsingMenu = registerContextMenu("item", {
+    const buildOpenUsingMenu = (fileHandlerArr: string[]): MenuitemOptions => ({
       tag: "menu",
       id: `${config.addonRef}-open-using`,
       getVisibility: () => getAttachmentItems(false).length > 0,
@@ -1120,13 +1120,13 @@ export default class Menu {
             openUsing("system", "pdf");
           },
         },
-        ...fileHandlerArr.map((fileHandler: string) => {
+        ...fileHandlerArr.map((fileHandler): MenuitemOptions => {
           return {
             tag: "menuitem",
             label: fileHandler.split(/(?:\\|\/)/).slice(-1)[0],
 
-            commandListener: async (ev: MouseEvent) => {
-              if (ev.button == 2) {
+            commandListener: async (ev) => {
+              if ((ev as MouseEvent).button === 2) {
                 if (window.confirm("Delete?")) {
                   const _fileHandlerArr = fileHandlerArr.filter(
                     (i: string) => i != fileHandler,
@@ -1188,6 +1188,10 @@ export default class Menu {
         },
       ],
     });
+    const openUsingMenu = registerContextMenu(
+      "item",
+      buildOpenUsingMenu(fileHandlerArr),
+    );
     this.contextMenus.push(openUsingMenu);
   }
 }

@@ -4,7 +4,6 @@ import {
   registerPrefsScripts,
   unregisterPrefsScripts,
 } from "./modules/preferenceScript";
-import { createZToolkit } from "./utils/ztoolkit";
 import Menu from "./modules/menu";
 import { initializeWorkMode } from "./utils/workMode";
 // import { getPref } from "./utils/prefs";
@@ -25,18 +24,16 @@ async function onStartup() {
     image: `chrome://${config.addonRef}/content/icons/favicon.png`,
     // defaultXUL: true,
   });
-  await onMainWindowLoad(window);
-}
-
-async function onMainWindowLoad(win: Window): Promise<void> {
-  addon.data.ztoolkit = createZToolkit();
+  for (const win of Zotero.getMainWindows()) ztoolkit.Menu.attach(win.document);
   addon.data.menu = new Menu();
 }
 
+async function onMainWindowLoad(win: Window): Promise<void> {
+  if (addon.data.alive) ztoolkit.Menu.attach(win.document);
+}
+
 async function onMainWindowUnload(win: Window): Promise<void> {
-  addon.data.menu?.dispose();
-  ztoolkit.unregisterAll();
-  addon.data.dialog?.window?.close();
+  ztoolkit.Menu.detach(win.document);
 }
 
 function onShutdown(): void {

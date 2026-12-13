@@ -1,5 +1,3 @@
-import type { MenuitemOptions, ZoteroToolkit } from "zotero-plugin-toolkit";
-
 import { config } from "../../package.json";
 
 /**
@@ -7,10 +5,24 @@ import { config } from "../../package.json";
  *
  * Zotero 11 ships `Zotero.MenuManager` for item/collection context menus; it
  * owns element creation, grouping into "More" when the menu overflows, and
- * cleanup on plugin shutdown. Zotero 10 has no such API, so the toolkit path is
- * kept unchanged there.
+ * cleanup on plugin shutdown. Earlier versions use native XUL menu elements.
  */
 export type ContextMenuTarget = "item" | "collection";
+
+export interface MenuitemOptions {
+  tag: "menu" | "menuitem" | "menuseparator";
+  id?: string;
+  label?: string;
+  icon?: string;
+  hidden?: boolean;
+  disabled?: boolean;
+  getVisibility?: Predicate;
+  isHidden?: Predicate;
+  isDisabled?: Predicate;
+  onShowing?: (element: Element, event: Event) => unknown;
+  commandListener?: EventListenerOrEventListenerObject;
+  children?: MenuitemOptions[];
+}
 
 const OFFICIAL_TARGETS: Record<ContextMenuTarget, string> = {
   item: "main/library/item",
@@ -100,7 +112,7 @@ export function restoreMacMenuIcon(element: Element, icon: string) {
 }
 
 type Predicate = (
-  element: never,
+  element: Element,
   event: Event,
 ) => boolean | undefined | Promise<boolean | undefined>;
 
@@ -112,7 +124,7 @@ function resolvePredicate(
   report: (error: unknown) => void,
 ) {
   if (!predicate) return;
-  const value = predicate(element as never, event);
+  const value = predicate(element, event);
   // Resolve synchronous predicates immediately: macOS snapshots the native menu
   // before a promise continuation could run.
   if (typeof value === "object" && value !== null) {
@@ -130,7 +142,57 @@ function runCommand(
   else listener?.handleEvent(event);
 }
 
-/** Translate a toolkit menu descriptor into MenuManager menu data. */
+/** Shared by Zotero.MenuManager and the legacy XUL popup. */
+export function menuShowingHook(
+  options: MenuitemOptions,
+  isMac: boolean,
+  report: (error: unknown) => void,
+): MenuHook {
+  return (event, context) => {
+    const element = context.menuElem;
+    if (!element) return;
+    try {
+      if (options.id && element.id !== options.id) element.id = options.id;
+      if (options.label && !element.hasAttribute("label"))
+        element.setAttribute("label", options.label);
+      if (options.icon && isMac) restoreMacMenuIcon(element, options.icon);
+      if (options.hidden !== undefined) context.setVisible(!options.hidden);
+      if (options.disabled !== undefined) context.setEnabled(!options.disabled);
+      if (options.isHidden)
+        resolvePredicate(
+          options.isHidden,
+          element,
+          event,
+          (hidden) => context.setVisible(!hidden),
+          report,
+        );
+      else
+        resolvePredicate(
+          options.getVisibility,
+          element,
+          event,
+          (visible) => context.setVisible(visible),
+          report,
+        );
+      resolvePredicate(
+        options.isDisabled,
+        element,
+        event,
+        (disabled) => context.setEnabled(!disabled),
+        report,
+      );
+      // Toolkit semantics: onShowing belongs to leaf entries only.
+      if (options.tag !== "menu" && options.onShowing) {
+        const result = options.onShowing(element, event);
+        void Promise.resolve(result).catch(report);
+      }
+    } catch (error) {
+      report(error);
+    }
+  };
+}
+
+/** Translate a menu descriptor into MenuManager menu data. */
 export function toOfficialMenuData(
   options: MenuitemOptions,
   host: ZoteroHost | undefined = defaultHost(),
@@ -142,62 +204,13 @@ export function toOfficialMenuData(
       : options.tag === "menuseparator"
         ? "separator"
         : "menuitem";
-  // MenuitemOptions is a tag-discriminated union; read the optional fields
-  // without narrowing on each branch.
-  const loose = options as {
-    children?: MenuitemOptions[];
-    subElementOptions?: MenuitemOptions[];
-    onShowing?: (element: Element, event: Event) => unknown;
-  };
-  const children = loose.children ?? loose.subElementOptions ?? [];
+  const children = options.children ?? [];
   const isMac = Boolean(host?.isMac);
   const data: OfficialMenuData = {
     menuType,
     // MenuData has no label field; labels are applied in onShowing. A label is
-    // written only once so features may replace it like toolkit-owned menus.
-    onShowing: (event, context) => {
-      const element = context.menuElem;
-      if (!element) return;
-      try {
-        if (options.id && element.id !== options.id) element.id = options.id;
-        if (options.label && !element.hasAttribute("label"))
-          element.setAttribute("label", options.label);
-        if (options.icon && isMac) restoreMacMenuIcon(element, options.icon);
-        if (options.hidden !== undefined) context.setVisible(!options.hidden);
-        if (options.disabled !== undefined)
-          context.setEnabled(!options.disabled);
-        if (options.isHidden)
-          resolvePredicate(
-            options.isHidden as Predicate,
-            element,
-            event,
-            (hidden) => context.setVisible(!hidden),
-            report,
-          );
-        else
-          resolvePredicate(
-            options.getVisibility as Predicate | undefined,
-            element,
-            event,
-            (visible) => context.setVisible(visible),
-            report,
-          );
-        resolvePredicate(
-          options.isDisabled as Predicate | undefined,
-          element,
-          event,
-          (disabled) => context.setEnabled(!disabled),
-          report,
-        );
-        // Toolkit semantics: onShowing belongs to leaf entries only.
-        if (menuType !== "submenu" && loose.onShowing) {
-          const result = loose.onShowing(element, event);
-          void Promise.resolve(result).catch(report);
-        }
-      } catch (error) {
-        report(error);
-      }
-    },
+    // written only once so features may replace it in either menu implementation.
+    onShowing: menuShowingHook(options, isMac, report),
   };
   if (options.icon && menuType !== "separator") data.icon = options.icon;
   if (menuType === "menuitem" && options.commandListener) {
@@ -247,13 +260,13 @@ let generatedID = 0;
 
 export interface ContextMenuDependencies {
   host?: ZoteroHost;
-  toolkitMenu?: Pick<ZoteroToolkit["Menu"], "register" | "unregister">;
+  toolkitMenu?: Pick<ZToolkit["Menu"], "register" | "unregister">;
   report?: (error: unknown) => void;
 }
 
 /**
  * Register one top-level item/collection context-menu entry. Zotero 11+ uses
- * `Zotero.MenuManager`; Zotero 10 keeps `ztoolkit.Menu.register`.
+ * `Zotero.MenuManager`; older versions use our XUL adapter.
  */
 export function registerContextMenu(
   target: ContextMenuTarget,

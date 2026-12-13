@@ -1,5 +1,4 @@
-import { ColumnOptions } from "zotero-plugin-toolkit/dist/helpers/virtualizedTable";
-import { DialogHelper } from "zotero-plugin-toolkit/dist/helpers/dialog";
+import type { DialogHelper } from "zotero-plugin-toolkit";
 import hooks from "./hooks";
 import { createZToolkit } from "./utils/ztoolkit";
 import { config } from "../package.json";
@@ -15,7 +14,6 @@ class Addon {
     };
     prefs?: {
       window: Window;
-      // columns: Array<ColumnOptions>;
       // rows: Array<{ [dataKey: string]: string }>;
     };
     menu?: {

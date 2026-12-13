@@ -1,23 +1,15 @@
-import type {
-  MenuitemOptions,
-  UITool,
-  ZoteroToolkit,
-} from "zotero-plugin-toolkit";
+import {
+  menuShowingHook,
+  type ContextMenuTarget,
+  type MenuitemOptions,
+} from "./contextMenu";
 import { config } from "../../package.json";
 
 const XUL_NAMESPACE =
   "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
 const MENU_TAGS = new Set(["menu", "menuitem", "menuseparator"]);
-const normalizedCreators = new WeakSet<object>();
-const installedManagers = new WeakSet<object>();
 
-type MenuManager = ZoteroToolkit["Menu"];
-
-/**
- * Newer Gecko menus test attribute presence, so the toolkit's
- * hidden="false" / disabled="false" / checked="false" hide, disable, or check
- * the item. Only XUL menu nodes are touched.
- */
+// Gecko checks the presence of boolean attributes, even after showing hooks.
 export function normalizeMenuAttributes(node: unknown): void {
   const element = node as Element | null;
   if (
@@ -35,28 +27,11 @@ export function normalizeMenuAttributes(node: unknown): void {
   if (element.getAttribute("type") === "") element.removeAttribute("type");
 }
 
-function normalizeMenuCreator(ui: UITool): void {
-  if (normalizedCreators.has(ui)) return;
-  type CreateElement = (
-    ...args: Parameters<UITool["createElement"]>
-  ) => ReturnType<UITool["createElement"]>;
-  const original = ui.createElement as CreateElement;
-  ui.createElement = function (
-    this: UITool,
-    ...args: Parameters<CreateElement>
-  ) {
-    const node = original.apply(this, args);
-    normalizeMenuAttributes(node);
-    return node;
-  } as UITool["createElement"];
-  normalizedCreators.add(ui);
-}
-
 /**
  * Zotero 11 on macOS hides .menu-iconic/.menuitem-iconic icons in the item and
  * collection menus with `list-style-image: none !important`. Zotero's own
  * MenuManager scopes the icon to the element; mirror that by id. Zotero 7-10
- * keep the toolkit's original inline list-style-image.
+ * keep the original inline list-style-image.
  */
 export function needsMacMenuIconFix(
   zotero = (globalThis as { Zotero?: typeof Zotero }).Zotero,
@@ -73,7 +48,7 @@ function applyMacMenuIconFix(
   const rules: string[] = [];
   for (const { element, options } of entries) {
     if (!options.icon || !element.id) continue;
-    // The toolkit skips these classes on macOS; Zotero's markup uses them.
+    // Zotero 11 expects these classes on macOS too.
     element.classList.add(
       options.tag === "menu" ? "menu-iconic" : "menuitem-iconic",
     );
@@ -93,79 +68,122 @@ function applyMacMenuIconFix(
   return style;
 }
 
-/** Adapt this add-on's toolkit menus for Zotero 11 without changing 7-10. */
-export function installToolkitMenuCompatibility(
-  toolkit: Pick<ZoteroToolkit, "Menu">,
-): void {
-  const manager = toolkit.Menu;
-  if (installedManagers.has(manager)) return;
-  // register() builds nodes with the manager's private UITool.
-  const menuUI = (manager as unknown as { ui?: UITool }).ui;
-  if (menuUI && typeof menuUI.createElement === "function")
-    normalizeMenuCreator(menuUI);
+type Registration = { target: ContextMenuTarget; options: MenuitemOptions };
+type Cleanup = () => void;
+let generatedID = 0;
 
-  const originalRegister = manager.register;
-  const originalUnregisterAll = manager.unregisterAll;
-  const cleanups = new Set<() => void>();
-  let nextID = 0;
-
-  manager.register = function (target, options, position, anchor) {
-    const descriptors = new Map<string, MenuitemOptions>();
-    // Every node needs an id so dynamic state and icons can be scoped to it.
-    const prepare = (descriptor: MenuitemOptions): MenuitemOptions => {
-      const id = descriptor.id || `${config.addonRef}-menu-${++nextID}`;
-      descriptors.set(id, descriptor);
-      if (descriptor.tag !== "menu") return { ...descriptor, id };
-      return {
-        ...descriptor,
-        id,
-        children: (
-          descriptor.children ??
-          descriptor.subElementOptions ??
-          []
-        ).map(prepare),
-      };
-    };
-    const prepared = prepare(options);
-    const result = originalRegister.call(
-      this,
-      target,
-      prepared,
-      position,
-      anchor,
+function mount(doc: Document, { target, options }: Registration) {
+  const popup = doc.getElementById(`zotero-${target}menu`);
+  if (!popup) return;
+  const entries: Array<{
+    element: Element;
+    options: MenuitemOptions;
+    onShowing: ReturnType<typeof menuShowingHook>;
+  }> = [];
+  const create = (option: MenuitemOptions) => {
+    const element = doc.createElementNS(XUL_NAMESPACE, option.tag);
+    element.setAttribute(
+      "id",
+      option.id || `${config.addonRef}-menu-${++generatedID}`,
     );
-    if (result === false) return result;
-    const doc: Document =
-      typeof target === "string"
-        ? this.getGlobal("document")
-        : target.ownerDocument;
-    const root = doc.getElementById(prepared.id!);
-    const popup = root?.parentElement;
-    if (!root || !popup) return result;
-    const entries: Array<{ element: Element; options: MenuitemOptions }> = [];
-    for (const [id, descriptor] of descriptors) {
-      const element = doc.getElementById(id);
-      if (element) entries.push({ element, options: descriptor });
+    if (option.label) element.setAttribute("label", option.label);
+    if (option.hidden) element.setAttribute("hidden", "true");
+    if (option.disabled) element.setAttribute("disabled", "true");
+    if (option.icon) {
+      if (!Zotero.isMac)
+        element.classList.add(
+          option.tag === "menu" ? "menu-iconic" : "menuitem-iconic",
+        );
+      element.setAttribute(
+        "style",
+        `list-style-image:url(${JSON.stringify(option.icon)})`,
+      );
     }
-    const style = needsMacMenuIconFix()
-      ? applyMacMenuIconFix(doc, entries)
-      : undefined;
-    // onShowing callbacks may write "false" values again; this listener is
-    // added after the toolkit's ones on the same popup, so it runs last.
-    const normalize = () => {
-      for (const { element } of entries) normalizeMenuAttributes(element);
-    };
-    popup.addEventListener("popupshowing", normalize);
-    cleanups.add(() => {
-      popup.removeEventListener("popupshowing", normalize);
-      style?.remove();
-    });
-    return result;
+    if (option.commandListener)
+      element.addEventListener("command", option.commandListener);
+    // The legacy macOS icon fix uses a scoped stylesheet.
+    const onShowing = menuShowingHook(option, false, (error) =>
+      ztoolkit.log(error),
+    );
+    entries.push({ element, options: option, onShowing });
+    if (option.tag === "menu") {
+      const sub = doc.createElementNS(XUL_NAMESPACE, "menupopup");
+      option.children?.forEach((child) => sub.appendChild(create(child)));
+      element.appendChild(sub);
+    }
+    return element;
   };
-  manager.unregisterAll = function () {
-    for (const cleanup of cleanups) cleanup();
-    cleanups.clear();
-    return originalUnregisterAll.call(this);
+  const root = create(options);
+  const show = (event: Event) => {
+    for (const { element, onShowing } of entries) {
+      const toggle = (name: string, on: boolean) =>
+        on ? element.setAttribute(name, "true") : element.removeAttribute(name);
+      onShowing(event, {
+        menuElem: element,
+        setVisible: (visible) => toggle("hidden", !visible),
+        setEnabled: (enabled) => toggle("disabled", !enabled),
+      });
+      normalizeMenuAttributes(element);
+    }
   };
-  installedManagers.add(manager);
+  popup.appendChild(root);
+  const style = needsMacMenuIconFix()
+    ? applyMacMenuIconFix(doc, entries)
+    : undefined;
+  popup.addEventListener("popupshowing", show);
+  return () => {
+    popup.removeEventListener("popupshowing", show);
+    for (const { element, options } of entries) {
+      if (options.commandListener)
+        element.removeEventListener("command", options.commandListener);
+    }
+    style?.remove();
+    root.remove();
+  };
+}
+
+/** Toolkit 6 no longer supplies menus for hosts without Zotero.MenuManager. */
+export class LegacyMenu {
+  private registrations = new Map<string, Registration>();
+  private documents = new Map<Document, Map<string, Cleanup>>();
+
+  attach(doc: Document) {
+    if (this.documents.has(doc)) return;
+    const cleanups = new Map<string, Cleanup>();
+    this.documents.set(doc, cleanups);
+    for (const [id, registration] of this.registrations) {
+      const cleanup = mount(doc, registration);
+      if (cleanup) cleanups.set(id, cleanup);
+    }
+  }
+
+  detach(doc: Document) {
+    this.documents.get(doc)?.forEach((cleanup) => cleanup());
+    this.documents.delete(doc);
+  }
+
+  register(target: ContextMenuTarget, options: MenuitemOptions): false | void {
+    const id = options.id;
+    if (!id) return false;
+    this.unregister(id);
+    const registration = { target, options };
+    this.registrations.set(id, registration);
+    for (const [doc, cleanups] of this.documents) {
+      const cleanup = mount(doc, registration);
+      if (cleanup) cleanups.set(id, cleanup);
+    }
+  }
+
+  unregister(id: string) {
+    this.registrations.delete(id);
+    for (const cleanups of this.documents.values()) {
+      cleanups.get(id)?.();
+      cleanups.delete(id);
+    }
+  }
+
+  unregisterAll() {
+    for (const doc of this.documents.keys()) this.detach(doc);
+    this.registrations.clear();
+  }
 }

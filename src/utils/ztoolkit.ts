@@ -1,37 +1,43 @@
-import { ZoteroToolkit } from "zotero-plugin-toolkit";
+import {
+  BasicTool,
+  DebugBridge,
+  KeyboardManager,
+  ProgressWindowHelper,
+} from "zotero-plugin-toolkit";
 import { config } from "../../package.json";
-import { installToolkitMenuCompatibility } from "./toolkitMenu";
+import { LegacyMenu } from "./toolkitMenu";
 
-export { createZToolkit };
-
-function createZToolkit() {
-  const _ztoolkit = new ZoteroToolkit();
-  /**
-   * Alternatively, import toolkit modules you use to minify the plugin size.
-   * You can add the modules under the `MyToolkit` class below and uncomment the following line.
-   */
-  // const _ztoolkit = new MyToolkit();
-  initZToolkit(_ztoolkit);
-  return _ztoolkit;
-}
-
-function initZToolkit(_ztoolkit: ReturnType<typeof createZToolkit>) {
-  const env = __env__;
-  _ztoolkit.basicOptions.log.prefix = `[${config.addonName}]`;
-  _ztoolkit.basicOptions.log.disableConsole = env === "production";
-  _ztoolkit.UI.basicOptions.ui.enableElementJSONLog = __env__ === "development";
-  _ztoolkit.UI.basicOptions.ui.enableElementDOMLog = __env__ === "development";
-  _ztoolkit.basicOptions.debug.disableDebugBridgePassword =
-    __env__ === "development";
-  _ztoolkit.basicOptions.api.pluginID = config.addonID;
-  installToolkitMenuCompatibility(_ztoolkit);
-  _ztoolkit.ProgressWindow.setIconURI(
+export function createZToolkit() {
+  const base = new BasicTool();
+  base.basicOptions.log.prefix = `[${config.addonName}]`;
+  base.basicOptions.log.disableConsole = __env__ === "production";
+  // KeyboardManager registers reader listeners during construction.
+  base.basicOptions.api.pluginID = config.addonID;
+  const Keyboard = new KeyboardManager(base);
+  const Menu = new LegacyMenu();
+  const ProgressWindow = ProgressWindowHelper;
+  ProgressWindow.setIconURI(
     "default",
     `chrome://${config.addonRef}/content/icons/favicon.png`,
   );
-  _ztoolkit.ProgressWindow.setIconURI(
-    "success",
-    `chrome://zotero/skin/tick@2x.png`,
-  );
-  _ztoolkit.ProgressWindow.setIconURI("fail", `chrome://zotero/skin/cross.png`);
+  ProgressWindow.setIconURI("success", "chrome://zotero/skin/tick@2x.png");
+  ProgressWindow.setIconURI("fail", "chrome://zotero/skin/cross.png");
+
+  // scripts/server.mjs uses this for local hot reload only.
+  const devBridge = __env__ === "development" ? DebugBridge : undefined;
+  devBridge?.register();
+  return Object.assign(base, {
+    Keyboard,
+    Menu,
+    ProgressWindow,
+    unregisterAll() {
+      Menu.unregisterAll();
+      Keyboard.unregisterAll();
+      // Toolkit 6 clears key listeners but retains its plugin observer.
+      for (const callback of base.basicOptions.listeners.callbacks
+        .onPluginUnload)
+        base.removeListenerCallback("onPluginUnload", callback);
+      devBridge?.unregister();
+    },
+  });
 }
