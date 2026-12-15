@@ -2,6 +2,7 @@ import {
   BasicTool,
   DebugBridge,
   KeyboardManager,
+  PatchHelper,
   ProgressWindowHelper,
 } from "zotero-plugin-toolkit";
 import { config } from "../../package.json";
@@ -28,6 +29,7 @@ export function createZToolkit() {
   devBridge?.register();
   return Object.assign(base, {
     Keyboard,
+    Patch: PatchHelper,
     Menu,
     ProgressWindow,
     unregisterAll() {

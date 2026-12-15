@@ -1100,3 +1100,102 @@ test("Match Attanger Attachment creates links instead of imported copies", async
   assert.equal(harness.calls.importFromFile.length, 0);
   menu.dispose();
 });
+
+// Zotero 10.0.10 renameFiles.mjs calls setAutoAttachmentTitle even when
+// renameAttachmentFile returns true without changing the path.
+function nativeTitleHarness(syncAttachmentTitle) {
+  harness = createHarness({
+    autoRenameFiles: true,
+    baseName: "Paper",
+    prefs: { workMode: "stored", syncAttachmentTitle },
+  });
+  ztoolkit.Patch = class {
+    setData({ target, funcSign, patcher }) {
+      const original = target[funcSign];
+      target[funcSign] = patcher(original);
+      this.unpatch = () => (target[funcSign] = original);
+      return this;
+    }
+  };
+  Zotero.Item.prototype.setAutoAttachmentTitle = function () {
+    this.setField("title", "PDF");
+  };
+  const attachment = new Zotero.Item("attachment");
+  attachment.fromJSON({
+    parentItemID: createRegularItem(harness).id,
+    linkMode: "imported_file",
+    path: "/storage/PAPER001/Paper.pdf",
+    title: "PDF",
+  });
+  harness.writeFile(attachment.attachmentPath, "test PDF");
+  return attachment;
+}
+
+async function nativeMetadataRename(item, name) {
+  const oldName = item.attachmentFilename;
+  await item.renameAttachmentFile(name, { updateTitle: false, unique: true });
+  if (item.getField("title") === oldName) {
+    item.setAutoAttachmentTitle();
+    await item.saveTx();
+  }
+}
+
+for (const sync of [false, true]) {
+  for (const filename of ["Paper.pdf", "Revised.pdf"]) {
+    test(`native metadata rename to ${filename} retains the synced PDF title (sync=${sync})`, async () => {
+      const item = nativeTitleHarness(sync);
+      await item.saveTx();
+      const menu = new harness.module.default();
+      harness.selectedItems = [item];
+      const root = harness.menuRegistrations.find(
+        ({ config }) => config.id === "attanger-menu",
+      ).config;
+      await root.children
+        .find((child) => child.id === "attanger-rename-attachment")
+        .commandListener();
+      assert.equal(item.getField("title"), "Paper.pdf");
+      await nativeMetadataRename(item, filename);
+      assert.equal(item.attachmentFilename, filename);
+      assert.equal(item.getField("title"), filename);
+      menu.dispose();
+    });
+  }
+}
+
+test("overlapping native metadata updates keep the synced title after import", async () => {
+  const item = nativeTitleHarness(false);
+  await item.saveTx();
+  const menu = new harness.module.default();
+  await harness.notify("add", [item.id]);
+  await harness.clock.runAll();
+  assert.equal(item.getField("title"), "Paper.pdf");
+  await Promise.all([
+    nativeMetadataRename(item, "Paper.pdf"),
+    nativeMetadataRename(item, "Paper.pdf"),
+  ]);
+  assert.equal(item.getField("title"), "Paper.pdf");
+  item.setAutoAttachmentTitle();
+  assert.equal(item.getField("title"), "PDF");
+  menu.dispose();
+});
+
+test("explicit title resets, custom titles and plugin disposal retain native behavior", async () => {
+  const item = nativeTitleHarness(true);
+  await item.saveTx();
+  new harness.module.default();
+  const menu = new harness.module.default();
+  item.setField("title", "Custom.pdf");
+  await nativeMetadataRename(item, "Other.pdf");
+  assert.equal(item.getField("title"), "Custom.pdf");
+  item.setField("title", "Other.pdf");
+  await item.renameAttachmentFile("Other.pdf", {
+    updateTitle: false,
+    unique: true,
+  });
+  item.setAutoAttachmentTitle({ forceFirstOfType: true });
+  assert.equal(item.getField("title"), "PDF");
+  menu.dispose();
+  item.setField("title", "Other.pdf");
+  await nativeMetadataRename(item, "Other.pdf");
+  assert.equal(item.getField("title"), "PDF");
+});

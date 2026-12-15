@@ -2,6 +2,7 @@
 import { getString } from "../utils/locale";
 import { config } from "../../package.json";
 import { areNotificationsHidden, getPref, setPref } from "../utils/prefs";
+import { protectNativeAttachmentTitles } from "../utils/nativeAttachmentTitle";
 import { waitUntil } from "../utils/wait";
 import {
   finishAttachmentTitleEdit,
@@ -143,6 +144,7 @@ type ItemModifyData = Record<
 
 export default class Menu {
   private notifierID?: string;
+  private releaseTitleGuard?: () => void;
   private pendingAddedItemIDs = new Set<number>();
   private cancelledAutomaticItemIDs = new Set<number>();
   private autoProcessTimer?: number;
@@ -164,6 +166,14 @@ export default class Menu {
   constructor() {
     addon.data.menu?.dispose();
     addon.data.menu = this;
+    this.releaseTitleGuard = protectNativeAttachmentTitles((item, filename) => {
+      const base = filename.replace(filenameExtRE, "");
+      return (
+        checkFileType(item, filename) &&
+        !isFilenameMatched("filenameSkipAutoMoveRenameRules", base) &&
+        !isFilenameMatched("filenameSkipRenameRules", base)
+      );
+    });
     this.notifierID = registerNotify(
       ["item", "file", "collection-item"],
       (
@@ -203,6 +213,7 @@ export default class Menu {
   public dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.releaseTitleGuard?.();
     this.downloadPickerLifetime.abort();
     for (const menu of this.contextMenus.splice(0)) menu.dispose();
     this.itemMenu = undefined;

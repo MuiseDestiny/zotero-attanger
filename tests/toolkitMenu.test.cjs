@@ -256,6 +256,30 @@ test("the production bundle starts without toolkit protocol handlers and keeps o
   const observers = new Set();
   const Zotero = {
     version: "10.0.10",
+    debug() {},
+    logError(error) {
+      throw error;
+    },
+    Item: class {
+      id = 2;
+      parentItemID = 1;
+      attachmentContentType = "application/pdf";
+      attachmentFilename = "Paper.pdf";
+      title = "Paper.pdf";
+      getField(key) {
+        return this[key];
+      }
+      setField(key, value) {
+        this[key] = value;
+      }
+      async renameAttachmentFile(name) {
+        this.attachmentFilename = name;
+        return true;
+      }
+      setAutoAttachmentTitle() {
+        this.title = "PDF";
+      }
+    },
     getMainWindows: () => [win],
     getMainWindow: () => win,
     Utilities: { randomString: () => "test" },
@@ -282,6 +306,7 @@ test("the production bundle starts without toolkit protocol handlers and keeps o
     },
     globalThis: {
       Zotero,
+      Components: { utils: { getGlobalForObject: () => ({ Function }) } },
       Services: { wm: { addListener() {}, removeListener() {} } },
     },
   };
@@ -296,7 +321,15 @@ test("the production bundle starts without toolkit protocol handlers and keeps o
   assert.equal(doc.getElementById("zotero-itemmenu").children.length, 2);
   assert.equal(doc.getElementById("zotero-collectionmenu").children.length, 1);
   assert.equal(observers.size, 1);
+  const item = new Zotero.Item();
+  const options = { unique: true, updateTitle: false };
+  await item.renameAttachmentFile("New.pdf", options);
+  item.setAutoAttachmentTitle();
+  assert.equal(item.title, "New.pdf");
   hooks.onShutdown();
+  await item.renameAttachmentFile("After.pdf", options);
+  item.setAutoAttachmentTitle();
+  assert.equal(item.title, "PDF");
   assert.equal(observers.size, 0);
   assert.equal(win.listeners.get("keydown").length, 0);
   assert.equal(doc.getElementById("zotero-itemmenu").children.length, 0);
