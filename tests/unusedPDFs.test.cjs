@@ -561,6 +561,27 @@ test("preview requires explicit selection and confirmation; closing it never rec
   ]);
 
   harness.writeFile("/dest/three.pdf", "third PDF");
+  const partialScan = await scanUnusedPDFs("/dest");
+  const partialPreview = previewUnusedPDFs(partialScan, () => true);
+  await Promise.resolve();
+  const partialDialog = dialogs.at(-1);
+  partialDialog.document.getElementById("unused-pdf-select-all").click();
+  Zotero.Utilities.Internal.exec = async () => {
+    throw new Error("Trash unavailable");
+  };
+  await partialDialog.document
+    .getElementById("unused-pdf-trash")
+    .listeners.command();
+  await partialPreview;
+  assert.equal(harness.files.has("/dest/three.pdf"), true);
+  assert.equal(alerts.length, 2);
+  assert.equal(alerts[1][2], "zoteroattanger-unused-pdf-result");
+  assert.deepEqual(localeMessages.at(-1).args, {
+    moved: 0,
+    skipped: 0,
+    failed: 1,
+  });
+
   const finalScan = await scanUnusedPDFs("/dest");
   const failedPreview = previewUnusedPDFs(finalScan, () => true);
   await Promise.resolve();
@@ -571,7 +592,8 @@ test("preview requires explicit selection and confirmation; closing it never rec
   await failedPreview;
   assert.equal(failedDialog.closed, true);
   assert.equal(harness.files.has("/dest/three.pdf"), true);
-  assert.equal(alerts.length, 1);
+  assert.equal(alerts.length, 3);
+  assert.equal(alerts[2][2], "zoteroattanger-unused-pdf-error");
   assert.equal(harness.logs.at(-1)[0], "Unused PDF cleanup failed");
 });
 

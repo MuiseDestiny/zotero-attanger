@@ -315,6 +315,13 @@ viene salvata come `Meta`. Le scorciatoie Sposta/sincronizza seguono la
 modalità di lavoro; in Solo archivio Zotero, **Sposta/sincronizza allegato**
 mostra solo un avviso.
 
+### Avanzate
+
+Attiva **Nascondi le notifiche di routine** per nascondere gli avvisi di
+avanzamento, di operazioni riuscite e di duplicati ignorati. Attanger continua
+a segnalare errori, conflitti tra file e originali che non ha potuto rimuovere.
+Le finestre di scelta e conferma restano visibili.
+
 La sezione **Info** rimanda al progetto su GitHub, al canale Bilibili
 dell'autore e ad altri plugin.
 
@@ -347,7 +354,7 @@ configurazione**.
 | Rimuovi i segni diacritici                    | `removeDiacritics`                                                                    | `false`                                                       |
 | Eccezioni di rinomina                         | `filenameAsPrefixRules`, `filenameSkipRenameRules`, `filenameSkipAutoMoveRenameRules` | vuoto                                                         |
 | Scorciatoie                                   | `<command>.shortcut`, `<command>.shortcut.enable`                                     | vedi [Scorciatoie da tastiera](#scorciatoie-da-tastiera)      |
-| Avanzate > Nascondi notifiche                  | `hideNotifications`                                                                   | `false`                                                       |
+| Avanzate > Nascondi le notifiche di routine     | `hideNotifications`                                                                   | `false`                                                       |
 | App di Apri con                               | `openUsing`                                                                           | elenco vuoto                                                  |
 
 `<command>` è `attachNewFile`, `matchAttachment`, `renameAttachment`,

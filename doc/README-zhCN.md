@@ -168,6 +168,10 @@ Attanger 支持 Zotero 7 至 10。
 
 勾选命令即可启用快捷键，点击输入框后按下组合键。修改立即生效，已启用的快捷键会显示在菜单命令旁。`Ctrl` 在所有平台上都表示 Control 键，macOS 也一样；用 Cmd 录制的组合键会保存为 `Meta`。移动/同步类快捷键跟随工作模式；在“仅 Zotero 存储”模式下，**移动/同步附件**只会显示提示。
 
+### 高级
+
+开启**隐藏常规通知**后，Attanger 会隐藏进度、操作成功和跳过重复文件等提示。操作失败、文件冲突或原文件未能删除时仍会提醒。需要选择或确认的对话框照常显示。
+
 **关于**部分提供 GitHub 项目、作者 Bilibili 主页和更多插件的链接。
 
 ### 设置速查
@@ -198,7 +202,7 @@ Attanger 支持 Zotero 7 至 10。
 | 移除文件名中的重音符号             | `removeDiacritics`                                                                    | `false`                                              |
 | 命名例外                           | `filenameAsPrefixRules`、`filenameSkipRenameRules`、`filenameSkipAutoMoveRenameRules` | 空                                                   |
 | 快捷键                             | `<command>.shortcut`、`<command>.shortcut.enable`                                     | 见[快捷键](#快捷键)                                  |
-| 高级 > 不显示通知                    | `hideNotifications`                                                                  | `false`                                              |
+| 高级 > 隐藏常规通知                  | `hideNotifications`                                                                  | `false`                                              |
 | 打开方式中的程序                   | `openUsing`                                                                           | 空列表                                               |
 
 `<command>` 为 `attachNewFile`、`matchAttachment`、`renameAttachment`、`renameMoveAttachment` 或 `moveAttachment`。旧首选项 `attachType` 会跟随工作模式（外部链接为 `linking`，其他为 `importing`），降级到旧版 Attanger 后仍可正常使用。

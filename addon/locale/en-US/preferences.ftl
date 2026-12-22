@@ -200,12 +200,12 @@ shortcuts-summary = Check to enable, then click a field and press a key combinat
 advanced-title = Advanced
 advanced-summary = Attachment notifications
 hide-notifications =
-    .label = Hide notifications
+    .label = Hide routine notifications
 hide-notifications-help =
     .tooltiptext = { -attanger-hide-notifications-explanation }
     .aria-label = { -attanger-hide-notifications-explanation }
 hide-notifications-explanation = { -attanger-hide-notifications-explanation }
--attanger-hide-notifications-explanation = Hides Attanger’s progress, completion, and failure notifications. Attachment operations continue as usual, and dialogs that need your selection or confirmation still appear.
+-attanger-hide-notifications-explanation = Hides progress, success, and duplicate notices. Attanger still alerts you to failures, file conflicts, and originals it could not remove. Selection and confirmation dialogs still appear.
 
 scan-unused-pdfs =
     .label = Scan unreferenced PDFs…

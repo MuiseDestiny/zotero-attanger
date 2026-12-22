@@ -36,6 +36,7 @@ for (const [scenario, source, recycle] of [
         destDir: "/dest",
         subfolderFormat: "",
         autoRemoveEmptyFolder: true,
+        hideNotifications: scenario === "system Trash unavailable",
         moveWithoutDeleting: scenario === "keep original enabled",
       },
     });

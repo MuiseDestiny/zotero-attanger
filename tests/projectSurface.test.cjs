@@ -99,6 +99,9 @@ test("new automation locale keys exist in all supported locales", () => {
     "attachment-match-reading",
     "attachment-match-importing",
     "attachment-match-failed",
+    "attachment-match-import-failed",
+    "download-source-retained",
+    "auto-process-error",
     "attachment-duplicate-skipped",
     "attachment-file-unverified",
   ];

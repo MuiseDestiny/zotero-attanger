@@ -188,12 +188,12 @@ shortcuts-summary = Zum Aktivieren anhaken, dann ins Feld klicken und Tastenkomb
 advanced-title = Erweitert
 advanced-summary = Benachrichtigungen zu Anhängen
 hide-notifications =
-    .label = Benachrichtigungen ausblenden
+    .label = Routinemeldungen ausblenden
 hide-notifications-help =
     .tooltiptext = { -attanger-hide-notifications-explanation }
     .aria-label = { -attanger-hide-notifications-explanation }
 hide-notifications-explanation = { -attanger-hide-notifications-explanation }
--attanger-hide-notifications-explanation = Blendet Attangers Fortschritts-, Abschluss- und Fehlermeldungen aus. Vorgänge mit Anhängen laufen wie gewohnt weiter. Dialoge, die eine Auswahl oder Bestätigung erfordern, werden weiterhin angezeigt.
+-attanger-hide-notifications-explanation = Blendet Hinweise zu Fortschritt, Erfolg und übersprungenen Duplikaten aus. Attanger meldet weiterhin Fehler, Dateikonflikte und Originaldateien, die nicht entfernt werden konnten. Auswahl- und Bestätigungsdialoge bleiben sichtbar.
 
 scan-unused-pdfs =
     .label = Nicht referenzierte PDFs suchen…

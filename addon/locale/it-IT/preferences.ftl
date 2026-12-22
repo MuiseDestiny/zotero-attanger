@@ -188,12 +188,12 @@ shortcuts-summary = Spunta per attivare, poi fai clic nel campo e premi la combi
 advanced-title = Avanzate
 advanced-summary = Notifiche sugli allegati
 hide-notifications =
-    .label = Nascondi notifiche
+    .label = Nascondi le notifiche di routine
 hide-notifications-help =
     .tooltiptext = { -attanger-hide-notifications-explanation }
     .aria-label = { -attanger-hide-notifications-explanation }
 hide-notifications-explanation = { -attanger-hide-notifications-explanation }
--attanger-hide-notifications-explanation = Nasconde le notifiche di avanzamento, completamento ed errore di Attanger. Le operazioni sugli allegati proseguono normalmente. Le finestre che richiedono una scelta o una conferma continuano a comparire.
+-attanger-hide-notifications-explanation = Nasconde le notifiche di avanzamento, di operazioni riuscite e di duplicati ignorati. Attanger continua a segnalare errori, conflitti tra file e originali che non ha potuto rimuovere. Le finestre di scelta e conferma restano visibili.
 
 scan-unused-pdfs =
     .label = Cerca PDF senza riferimenti…

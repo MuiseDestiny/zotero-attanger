@@ -9,8 +9,10 @@ export function getPref(key: string) {
   return Zotero.Prefs.get(`${config.prefsPrefix}.${key}`, true);
 }
 
-export function areNotificationsHidden() {
-  return getPref("hideNotifications") === true;
+export type NotificationKind = "routine" | "problem";
+
+export function shouldShowNotification(kind: NotificationKind) {
+  return kind === "problem" || getPref("hideNotifications") !== true;
 }
 
 /**

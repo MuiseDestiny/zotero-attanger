@@ -1,6 +1,6 @@
 import { config } from "../../package.json";
 import { getString } from "../utils/locale";
-import { areNotificationsHidden } from "../utils/prefs";
+import { shouldShowNotification } from "../utils/prefs";
 import {
   trashUnusedPDFs,
   type UnusedPDF,
@@ -181,7 +181,8 @@ function initializePreview(
         () => isActive() && !win.closed,
       );
       ztoolkit.log("Unused PDF cleanup completed", result);
-      if (!win.closed && !areNotificationsHidden())
+      const kind = result.failed || result.skipped ? "problem" : "routine";
+      if (!win.closed && isActive() && shouldShowNotification(kind))
         Services.prompt.alert(
           win,
           text("unused-pdf-title"),
@@ -189,7 +190,7 @@ function initializePreview(
         );
     } catch (error) {
       ztoolkit.log("Unused PDF cleanup failed", error);
-      if (!win.closed && !areNotificationsHidden())
+      if (!win.closed && isActive())
         Services.prompt.alert(
           win,
           text("unused-pdf-title"),

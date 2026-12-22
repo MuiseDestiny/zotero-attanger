@@ -225,7 +225,8 @@ test("scan failure reports the actual reason rather than assuming directory perm
   });
   harness.setPref("hideNotifications", true);
   await harness.node("scan-unused-pdfs").emit("command");
-  assert.equal(alerts.length, 1);
+  assert.equal(alerts.length, 2);
+  assert.equal(alerts[1][2], "zoteroattanger-unused-pdf-error-detail");
   assert.equal(
     harness.node("unused-pdf-status").getAttribute("data-l10n-id"),
     "zoteroattanger-unused-pdf-scan-error",

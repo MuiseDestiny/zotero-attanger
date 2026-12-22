@@ -629,6 +629,7 @@ for (const [label, commandID, changeOnPathRead] of [
         workMode: "copy",
         fileTypes: "pdf",
         deleteSourceAfterImport: true,
+        hideNotifications: true,
       },
     });
     const parent = createRegularItem(harness, {
@@ -656,6 +657,13 @@ for (const [label, commandID, changeOnPathRead] of [
     await command(commandID)();
 
     assert.ok(pathReads >= changeOnPathRead, "Replacement race must occur");
+    assert.equal(harness.calls.progressWindows.length, 1);
+    assert.equal(
+      harness.calls.progressWindows[0].lines[0].text,
+      commandID === "attanger-match-attachment"
+        ? "zoteroattanger-attachment-match-summary"
+        : "zoteroattanger-attachment-file-unverified",
+    );
     assert.deepEqual(importedFiles(), []);
     assert.deepEqual(harness.calls.linkFromFile, []);
     assert.deepEqual(parent.attachmentIDs, [attachment.id]);
@@ -677,7 +685,7 @@ for (const [label, commandID] of [
     setup({
       fileContents: { [downloaded]: original },
       modifiedTimes,
-      prefs: { deleteSourceAfterImport: true },
+      prefs: { deleteSourceAfterImport: true, hideNotifications: true },
     });
     const parent = createRegularItem(harness, { title: articleTitle });
     harness.selectedItems = [parent];
@@ -701,6 +709,11 @@ for (const [label, commandID] of [
     assert.equal(harness.files.has(downloaded), true);
     assert.equal(harness.fileContents.get(downloaded).toString(), replacement);
     assert.deepEqual(harness.calls.remove, []);
+    assert.equal(harness.calls.progressWindows.length, 1);
+    assert.equal(
+      harness.calls.progressWindows[0].lines.at(-1).text,
+      "zoteroattanger-download-source-retained",
+    );
   });
 }
 
@@ -1489,7 +1502,7 @@ test("a large download fingerprint failure leaves that source intact and does no
   };
   setup({
     fileContents: contents,
-    prefs: { deleteSourceAfterImport: true },
+    prefs: { deleteSourceAfterImport: true, hideNotifications: true },
     md5: (filePath) => {
       if (filePath === unverified)
         throw new Error("Download exceeds native hashing size limit");
@@ -1528,6 +1541,12 @@ test("a large download fingerprint failure leaves that source intact and does no
   assert.equal(harness.files.has(unverified), true);
   assert.equal(harness.files.has(safe), false);
   assert.equal(reads.includes(unverified), false);
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(harness.calls.progressWindows[0].shown, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-attachment-match-summary",
+  );
   assert.deepEqual(matchSummary(), {
     added: 1,
     duplicates: 0,
@@ -1793,7 +1812,7 @@ test("matching without notifications still prevents duplicate runs and imports t
   assert.equal(matchSummary().duplicates, 1);
 });
 
-test("matching logs a scan failure with notifications hidden and reports it again after re-enabling them", async () => {
+test("matching reports a scan failure with or without routine notifications and recovers", async () => {
   const source = `/source/${articleTitle}.pdf`;
   setup({ files: [source], prefs: { hideNotifications: true } });
   harness.selectedItems = [createArticle({ title: articleTitle })];
@@ -1803,7 +1822,13 @@ test("matching logs a scan failure with notifications hidden and reports it agai
   };
 
   await command()();
-  assert.equal(harness.calls.progressWindows.length, 0);
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(harness.calls.progressWindows[0].shown, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-attachment-match-failed",
+  );
+  assert.equal(harness.calls.progressWindows[0].closeTime, 6000);
   assert.ok(
     harness.logs.some(
       ([text, error]) =>
@@ -1816,17 +1841,42 @@ test("matching logs a scan failure with notifications hidden and reports it agai
   await command()();
 
   assert.equal(
-    harness.calls.progressWindows[0].lines[0].text,
+    harness.calls.progressWindows[1].lines[0].text,
     "zoteroattanger-attachment-match-failed",
   );
-  assert.equal(harness.calls.progressWindows[0].closeTime, 6000);
+  assert.equal(harness.calls.progressWindows[1].closeTime, 6000);
   assert.deepEqual(importedFiles(), []);
   Zotero.File.iterateDirectory = iterate;
 
   await command()();
 
-  assert.equal(harness.calls.progressWindows.length, 2);
+  assert.equal(harness.calls.progressWindows.length, 3);
   assert.equal(importedFiles().length, 1);
+});
+
+test("a failed matched import warns while ordinary unmatched results stay quiet", async () => {
+  const source = `/source/${articleTitle}.pdf`;
+  setup({ files: [source], prefs: { hideNotifications: true } });
+  harness.selectedItems = [
+    createArticle({ title: "A completely unrelated paper" }),
+  ];
+  await command()();
+  assert.equal(harness.calls.progressWindows.length, 0);
+
+  harness.selectedItems = [createArticle({ id: 2, title: articleTitle })];
+  Zotero.Attachments.importFromFile = async () => {
+    throw new Error("No space left");
+  };
+  await command()();
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(harness.calls.progressWindows[0].shown, 1);
+  assert.equal(harness.files.has(source), true);
+  assert.equal(matchSummary().unmatched, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[1].text,
+    "zoteroattanger-attachment-match-import-failed",
+  );
+  assert.deepEqual(harness.calls.localeMessages.at(-1).args, { failed: 1 });
 });
 
 test("a stalled source PDF shows progress, falls back after the deadline and permits the next command", async () => {

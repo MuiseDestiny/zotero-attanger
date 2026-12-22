@@ -442,6 +442,44 @@ test("automatic attachment processing reads the notification preference after th
   menu.dispose();
 });
 
+test("automatic rename failures still warn with routine notifications hidden", async () => {
+  harness = createHarness({
+    autoRenameFiles: true,
+    prefs: {
+      workMode: "stored",
+      autoRenameOnModify: true,
+      hideNotifications: true,
+    },
+  });
+  const parent = createRegularItem(harness);
+  const attachment = createAttachment(harness, {
+    mode: "linked",
+    parent,
+    path: "/library/old.pdf",
+    renameResult: false,
+  });
+  const menu = new harness.module.default();
+  await harness.notify("modify", [parent.id]);
+  await harness.clock.runAll();
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-rename-linked-attachment-error",
+  );
+
+  attachment.renameAttachmentFile = async () => {
+    throw new Error("Permission denied");
+  };
+  await harness.notify("add", [attachment.id]);
+  await harness.clock.runAll();
+  assert.equal(harness.calls.progressWindows.length, 2);
+  assert.equal(
+    harness.calls.progressWindows[1].lines[0].text,
+    "zoteroattanger-auto-process-error",
+  );
+  menu.dispose();
+});
+
 test("separate add notifications are debounced into one batch", async () => {
   harness = createHarness();
   const parent = createRegularItem(harness, { id: 50 });
@@ -898,6 +936,7 @@ test("trash during automatic copy keeps the source and removes the partial desti
 
   assert.equal(harness.files.has("/source/trash-race.pdf"), true);
   assert.equal(harness.files.has("/dest/trash-race.pdf"), false);
+  assert.equal(harness.calls.progressWindows.length, 0);
   assert.equal(harness.calls.newItems.length, 0);
   assert.equal(attachment.calls.erase, 0);
   menu.dispose();
@@ -929,7 +968,7 @@ test("the delete emitted by a successful linked-file conversion does not cancel 
   menu.dispose();
 });
 
-test("move failures return without recursive retries", async () => {
+test("move failures are reported once with routine notifications hidden and do not retry", async () => {
   harness = createHarness({
     directories: ["/source", "/dest"],
     files: ["/source/fail.pdf"],
@@ -955,11 +994,14 @@ test("move failures return without recursive retries", async () => {
   assert.equal(harness.calls.copy.length, 1);
   assert.equal(harness.calls.copyFallback.length, 1);
   assert.equal(harness.calls.newItems.length, 0);
-  assert.equal(harness.calls.progressWindows.length, 0);
+  assert.equal(harness.calls.progressWindows.length, 1);
+  const [notice] = harness.calls.progressWindows;
+  assert.equal(notice.lines[0].text, "zoteroattanger-move-error");
+  assert.equal(notice.shown, 1);
   assert.ok(harness.logs.some(([text]) => text === "Attachment move failed"));
 });
 
-test("muted manual moves still request a destination and honor cancellation", async () => {
+test("a missing automatic destination warns, while manual selection and cancellation stay quiet", async () => {
   const path = "/source/paper.pdf";
   harness = createHarness({
     files: [path],
@@ -982,6 +1024,11 @@ test("muted manual moves still request a destination and honor cancellation", as
 
   assert.equal(await harness.module.moveFile(attachment, { silent: true }), undefined);
   assert.equal(pickerCalls, 0);
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-dir-not-set-destDir",
+  );
   assert.equal(await harness.module.moveFile(attachment), undefined);
   assert.equal(pickerCalls, 1);
   assert.deepEqual(harness.calls.copy, []);
@@ -990,7 +1037,7 @@ test("muted manual moves still request a destination and honor cancellation", as
   assert.equal(await harness.module.moveFile(attachment), attachment);
   assert.equal(pickerCalls, 2);
   assert.equal(await attachment.getFilePathAsync(), "/dest/paper.pdf");
-  assert.equal(harness.calls.progressWindows.length, 0);
+  assert.equal(harness.calls.progressWindows.length, 1);
 });
 
 test("an identical existing destination still receives a unique attachment path", async () => {

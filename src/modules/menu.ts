@@ -1,7 +1,12 @@
 /*eslint no-constant-condition: ["error", { "checkLoops": false }]*/
 import { getString } from "../utils/locale";
 import { config } from "../../package.json";
-import { areNotificationsHidden, getPref, setPref } from "../utils/prefs";
+import {
+  getPref,
+  setPref,
+  shouldShowNotification,
+  type NotificationKind,
+} from "../utils/prefs";
 import { protectNativeAttachmentTitles } from "../utils/nativeAttachmentTitle";
 import { waitUntil } from "../utils/wait";
 import {
@@ -440,15 +445,21 @@ export default class Menu {
       }
       if (shouldMirrorImportedAttachment) {
         // Mirror after renaming so the copy starts with its final filename.
-        const sourceAttachment = att;
-        await mirrorAttachment(att, {
-          silent: true,
-          shouldCancel: () =>
-            this.isAutomaticProcessingCancelled(sourceAttachment),
-        });
+        if (!(await this.updateExternalCopy(att))) return;
       }
     } catch (e) {
       ztoolkit.log(e);
+      if (
+        !(e instanceof AttachmentOperationCancelled) &&
+        !this.isAutomaticProcessingCancelled(att)
+      ) {
+        showMoveMessage(
+          getString("auto-process-error", {
+            args: { title: att.getDisplayTitle() },
+          }),
+        );
+      }
+      return;
     }
     showAttachmentItem(att);
   }
@@ -569,9 +580,15 @@ export default class Menu {
       return;
     }
     try {
-      await renameFile(attachment, { syncTitleWithoutFileRename: false });
+      const renamed = await renameFile(attachment, {
+        syncTitleWithoutFileRename: false,
+      });
+      if (renamed) return;
     } catch (e) {
       ztoolkit.log(e);
+      if (e instanceof AttachmentOperationCancelled) return;
+    }
+    if (!this.isAutomaticProcessingCancelled(attachment)) {
       showLinkedAttachmentRenameError(attachment);
     }
   }
@@ -606,32 +623,37 @@ export default class Menu {
         // Only refresh attachments that already have a mirror; new ones are
         // exported by add-time processing or the manual menu command.
         if (attachment && (await getExternalCopy(attachment).catch(() => 0))) {
-          await this.updateExternalCopy(attachment);
+          await this.updateExternalCopy(attachment, { fastCheck: true });
         }
       }
     }, EXTERNAL_COPY_DEBOUNCE_MS);
   }
 
-  private async updateExternalCopy(attachment: Zotero.Item) {
-    const shouldCancel = () =>
-      this.disposed ||
-      attachment.deleted ||
-      Boolean(attachment.parentItem?.deleted);
-    if (shouldCancel()) return;
+  private async updateExternalCopy(
+    attachment: Zotero.Item,
+    { fastCheck = false } = {},
+  ) {
+    const shouldCancel = () => this.isAutomaticProcessingCancelled(attachment);
+    if (shouldCancel()) return false;
     try {
       const result = await mirrorAttachment(attachment, {
         silent: true,
-        fastCheck: true,
+        fastCheck,
         shouldCancel,
       });
-      if (result?.status === "conflict") {
+      if (!result || result.status === "cancelled" || shouldCancel())
+        return false;
+      if (result.status === "conflict") {
         this.reportExternalCopyProblem(attachment, "copy-conflict");
-      } else if (result && result.status !== "cancelled") {
-        this.reportedCopyProblems.delete(attachment.id);
+        return false;
       }
+      this.reportedCopyProblems.delete(attachment.id);
+      return true;
     } catch (error) {
       ztoolkit.log("External copy update failed", attachment.id, error);
-      this.reportExternalCopyProblem(attachment, "copy-error");
+      if (!shouldCancel())
+        this.reportExternalCopyProblem(attachment, "copy-error");
+      return false;
     }
   }
 
@@ -752,7 +774,7 @@ export default class Menu {
       withSelectedCollection(async () => {
         const attachmentItems = getAttachmentItems(false);
         if (!attachmentItems.length) {
-          showMoveMessage("No attachment selected.");
+          showMoveMessage("No attachment selected.", "routine");
           return;
         }
         const mode = getWorkMode();
@@ -762,8 +784,10 @@ export default class Menu {
             if (mode === "linked") {
               const movedItem = await moveFile(item);
               if (!movedItem) {
+                // moveFile reports errors separately. Cancellation is a skip.
                 showMoveMessage(
                   `Move skipped or failed: ${item.getDisplayTitle()}`,
+                  "routine",
                 );
                 continue;
               }
@@ -774,8 +798,9 @@ export default class Menu {
             const renamedItem = (await renameFile(item)) || item;
             if (mode === "copy") {
               await mirrorAttachmentWithFeedback(renamedItem);
+            } else {
+              showAttachmentItem(renamedItem);
             }
-            showAttachmentItem(renamedItem);
           } catch (e) {
             ztoolkit.log(e);
             showMoveMessage(`Move error: ${(e as Error).message || e}`);
@@ -788,6 +813,7 @@ export default class Menu {
       if (!attachmentItems.length) {
         showRenameMessage(
           "No child attachment selected. Select a regular item or a child attachment with a parent item.",
+          "routine",
         );
         return;
       }
@@ -813,7 +839,7 @@ export default class Menu {
       withSelectedCollection(async () => {
         const mode = getWorkMode();
         if (mode === "stored") {
-          showMoveMessage(getString("mode-stored-message"));
+          showMoveMessage(getString("mode-stored-message"), "routine");
           return;
         }
         for (const item of getAttachmentItems(false)) {
@@ -1227,15 +1253,15 @@ function getAttachmentItems(hasParent = true) {
   return attachmentItems;
 }
 
-function getAttachmentMatchProgress() {
+function getAttachmentMatchProgress(kind: NotificationKind = "routine") {
   if (attachmentMatchProgress) {
-    if (areNotificationsHidden()) {
+    if (!shouldShowNotification(kind)) {
       attachmentMatchProgress.close();
       attachmentMatchProgress = undefined;
     }
     return attachmentMatchProgress;
   }
-  attachmentMatchProgress = createProgressWindow(config.addonName, {
+  attachmentMatchProgress = createProgressWindow(kind, config.addonName, {
     closeTime: -1,
     closeOtherProgressWindows: true,
   })?.createLine({
@@ -1267,19 +1293,31 @@ async function matchAttachment() {
         text: getString(key, { args }),
       });
     });
-    if (summary) {
-      getAttachmentMatchProgress()
-        ?.changeLine({
-          text: getString("attachment-match-summary", { args: summary }),
-        })
-        .show()
-        .startCloseTimer(6000);
-    } else {
+    if (!summary) {
       attachmentMatchProgress?.close();
+      return;
     }
+    const { failed, retained, ...counts } = summary;
+    const progress = getAttachmentMatchProgress(
+      failed || retained || counts.unverified ? "problem" : "routine",
+    );
+    if (!progress) return;
+    progress.changeLine({
+      text: getString("attachment-match-summary", { args: counts }),
+    });
+    if (failed) {
+      progress.createLine({
+        text: getString("attachment-match-import-failed", { args: { failed } }),
+        type: "fail",
+      });
+    }
+    if (retained) {
+      progress.createLine({ text: retainedDownloadMessage(retained) });
+    }
+    progress.show().startCloseTimer(6000);
   } catch (error) {
     ztoolkit.log("Attachment matching failed", error);
-    getAttachmentMatchProgress()
+    getAttachmentMatchProgress("problem")
       ?.changeLine({ text: getString("attachment-match-failed") })
       .show()
       .startCloseTimer(6000);
@@ -1370,6 +1408,8 @@ async function matchSelectedAttachments(
 
   let added = 0;
   let duplicates = 0;
+  let failed = 0;
+  let retained = 0;
   const duplicateOwners = new Set<Zotero.Item>();
   const remaining = new Set(items);
   const readPDFForItem = (item: Zotero.Item) =>
@@ -1539,6 +1579,7 @@ async function matchSelectedAttachments(
             fingerprintCache,
           );
           if (!current || !matchingFileContent(current, best.fingerprint)) {
+            unverified++;
             return;
           }
           const duplicate = await findDuplicatePDFAttachment(
@@ -1553,6 +1594,7 @@ async function matchSelectedAttachments(
             fingerprintCache,
           );
           if (!verified || !matchingFileContent(verified, best.fingerprint)) {
+            unverified++;
             return;
           }
         }
@@ -1562,7 +1604,8 @@ async function matchSelectedAttachments(
           parentItemID: best.item.id,
         });
         // Skipped duplicates never reach source cleanup.
-        await removeSourceFile(best.file.path, best.fingerprint);
+        if (!(await removeSourceFile(best.file.path, best.fingerprint)))
+          retained++;
         return { attachment };
       });
       if (result?.duplicate) {
@@ -1575,6 +1618,7 @@ async function matchSelectedAttachments(
         remaining.add(best.item);
       }
     } catch (error) {
+      failed++;
       remaining.add(best.item);
       ztoolkit.log("Cannot import matched attachment", best.file.path, error);
     }
@@ -1597,6 +1641,8 @@ async function matchSelectedAttachments(
   return {
     added,
     duplicates,
+    failed,
+    retained,
     unverified,
     unmatched: [...remaining].filter((item) => !duplicateOwners.has(item))
       .length,
@@ -1731,6 +1777,9 @@ async function matchAttangerAttachment() {
                 fingerprintCache,
               );
               if (!verified || !matchingFileContent(verified, expected)) {
+                showAttachmentMatchMessage("attachment-file-unverified", {
+                  title: basename,
+                });
                 return;
               }
             }
@@ -1745,6 +1794,9 @@ async function matchAttangerAttachment() {
           }
         } catch (error) {
           ztoolkit.log("|  Error importing attachment:", error);
+          showAttachmentMatchMessage("attach-picker-file-error", {
+            title: basename,
+          });
         }
       } else {
         ztoolkit.log("|  skip exists:", basename);
@@ -1838,17 +1890,11 @@ async function canAutoRenameLinkedAttachment(attItem: Zotero.Item) {
 }
 
 function showLinkedAttachmentRenameError(attItem: Zotero.Item) {
-  createProgressWindow("Attanger", {
-    closeTime: 5000,
-    closeOtherProgressWindows: true,
-  })
-    ?.createLine({
-      text: getString("rename-linked-attachment-error", {
-        args: { title: attItem.getField("title") as string },
-      }),
-      icon: addon.data.icons.renameAttachment,
-    })
-    .show();
+  showRenameMessage(
+    getString("rename-linked-attachment-error", {
+      args: { title: attItem.getField("title") as string },
+    }),
+  );
 }
 
 async function renameAttachmentFile(attItem: Zotero.Item, newName: string) {
@@ -2232,6 +2278,7 @@ async function mirrorAttachmentWithFeedback(attItem: Zotero.Item) {
         getString("copy-linked-skipped", {
           args: { title: attItem.getDisplayTitle() },
         }),
+        "routine",
       );
     } else if (result.status === "conflict") {
       showMoveMessage(
@@ -2532,7 +2579,7 @@ async function attachNewFile(
   if (!isActive() || !sourceDirs.length) return;
   const files = getRecentDownloads(sourceDirs, !ask);
   if (!files.length) {
-    showMoveMessage(getString("attach-picker-empty"));
+    showMoveMessage(getString("attach-picker-empty"), "routine");
     return;
   }
   const selected = ask
@@ -2558,38 +2605,44 @@ async function attachNewFile(
   if (!isActive() || !selected.length) return;
 
   const imported: Zotero.Item[] = [];
+  let resultKind: NotificationKind = "routine";
+  let retained = 0;
   for (const file of selected) {
     if (!isActive()) break;
+    let message = "attach-picker-file-error";
     try {
       const result = await runAttachmentOperation(() =>
         importRecentDownload(file, options, owner, ask, isActive),
       );
       if (result.item) {
         imported.push(result.item);
-      } else if (result.message && selected.length === 1 && isActive()) {
-        showAttachmentMatchMessage(result.message, {
-          title: PathUtils.filename(file.path),
-        });
+        if (result.sourceRetained) retained++;
+        continue;
       }
+      if (result.message) message = result.message;
     } catch (error) {
       ztoolkit.log("Cannot attach download", file.path, error);
-      if (selected.length === 1 && isActive()) {
-        showAttachmentMatchMessage("attach-picker-file-error", {
-          title: PathUtils.filename(file.path),
-        });
-      }
+    }
+    if (attachmentMessageKind(message) === "problem") resultKind = "problem";
+    if (selected.length === 1 && isActive()) {
+      showAttachmentMatchMessage(message, { title: PathUtils.filename(file.path) });
     }
   }
   if (!isActive()) return;
   if (selected.length > 1) {
-    showMoveMessage(
-      getString("attach-picker-result", {
-        args: {
-          attached: imported.length,
-          skipped: selected.length - imported.length,
-        },
-      }),
-    );
+    const summary = getString("attach-picker-result", {
+      args: {
+        attached: imported.length,
+        skipped: selected.length - imported.length,
+      },
+    });
+    if (retained) {
+      showMoveMessage(`${summary} ${retainedDownloadMessage(retained)}`);
+    } else {
+      showMoveMessage(summary, resultKind);
+    }
+  } else if (retained) {
+    showMoveMessage(retainedDownloadMessage(retained));
   } else if (imported[0]) {
     showAttachmentItem(imported[0]);
   }
@@ -2607,7 +2660,7 @@ async function importRecentDownload(
   owner: AttachNewFileWindow,
   confirmSnapshot: boolean,
   isActive: () => boolean,
-): Promise<{ item?: Zotero.Item; message?: string }> {
+): Promise<{ item?: Zotero.Item; message?: string; sourceRetained?: boolean }> {
   if (!isActive()) return {};
   const { path } = file;
   const unverified = { message: "attachment-file-unverified" };
@@ -2686,16 +2739,21 @@ async function importRecentDownload(
   if (!isActive() || parent?.deleted) return {};
   const item = await Zotero.Attachments.importFromFile({ file: path, ...options });
   if (isActive() && shouldDelete() && (!confirmSnapshot || fingerprint)) {
-    await removeSourceFile(path, fingerprint, pane);
+    const removed = await removeSourceFile(path, fingerprint, pane);
+    return { item, sourceRetained: !removed };
   }
   return { item };
+}
+
+function attachmentMessageKind(key: string): NotificationKind {
+  return key === "attachment-duplicate-skipped" ? "routine" : "problem";
 }
 
 function showAttachmentMatchMessage(
   key: string,
   args: Record<string, unknown>,
 ) {
-  createProgressWindow(config.addonName, {
+  createProgressWindow(attachmentMessageKind(key), config.addonName, {
     closeTime: 6000,
     closeOtherProgressWindows: true,
   })
@@ -2703,28 +2761,35 @@ function showAttachmentMatchMessage(
     .show();
 }
 
+function retainedDownloadMessage(count: number) {
+  return getString("download-source-retained", { args: { count } });
+}
+
 /**
  * Source-folder inputs are deleted after a successful import, as in earlier
  * versions, so "Attach New File" does not keep picking the same newest file.
+ * Report a problem only when cleanup was requested and could not finish.
  */
 async function removeSourceFile(
   path: string,
   expected?: FileFingerprint,
   pane = ZoteroPane,
 ) {
-  if (!getPref("deleteSourceAfterImport")) return;
+  if (!getPref("deleteSourceAfterImport")) return true;
   if (pane.getSelectedLibraryID() != Zotero.Libraries.userLibraryID) {
-    return;
+    return true;
   }
   try {
     if (expected) {
-      await removeVerifiedAttachmentFile(path, expected);
-      return;
+      if (await removeVerifiedAttachmentFile(path, expected)) return true;
+      return !(await pathExists(path, "file"));
     }
     const file = Zotero.File.pathToFile(path);
     if (file.exists() && file.isFile()) file.remove(false);
+    return true;
   } catch (error) {
     ztoolkit.log("Cannot remove imported source file", path, error);
+    return false;
   }
 }
 
@@ -2825,14 +2890,15 @@ function checkFileType(attItem: Zotero.Item, filename?: string) {
 }
 
 function createProgressWindow(
+  kind: NotificationKind,
   ...args: ConstructorParameters<typeof ztoolkit.ProgressWindow>
 ) {
-  if (areNotificationsHidden()) return;
+  if (!shouldShowNotification(kind)) return;
   return new ztoolkit.ProgressWindow(...args);
 }
 
-function showRenameMessage(text: string) {
-  createProgressWindow("Attanger", {
+function showRenameMessage(text: string, kind: NotificationKind = "problem") {
+  createProgressWindow(kind, "Attanger", {
     closeTime: 5000,
     closeOtherProgressWindows: true,
   })
@@ -2843,8 +2909,8 @@ function showRenameMessage(text: string) {
     .show();
 }
 
-function showMoveMessage(text: string) {
-  return createProgressWindow("Attanger", {
+function showMoveMessage(text: string, kind: NotificationKind = "problem") {
+  return createProgressWindow(kind, "Attanger", {
     closeTime: 5000,
     closeOtherProgressWindows: true,
   })
@@ -2865,7 +2931,7 @@ function showAttachmentItem(attItem: Zotero.Item) {
   if (!attItem) {
     return;
   }
-  const popupWin = createProgressWindow("Attanger", {
+  const popupWin = createProgressWindow("routine", "Attanger", {
     closeTime: -1,
     closeOtherProgressWindows: true,
   });
@@ -2982,7 +3048,7 @@ async function checkDir(
   let dir = getPref(prefName);
   if (typeof dir !== "string" || !(await pathExists(dir, "directory"))) {
     if (silent) {
-      createProgressWindow(config.addonName, { closeTime: 4000 })
+      createProgressWindow("problem", config.addonName, { closeTime: 4000 })
         ?.createLine({
           text: getString(`dir-not-set-${prefName}`),
           type: "default",
@@ -3004,7 +3070,7 @@ async function checkDir(
       setPref(prefName, dir);
       return dir;
     } else {
-      createProgressWindow(config.addonName)
+      createProgressWindow("problem", config.addonName)
         ?.createLine({ text: "No valid path set", type: "default" })
         .show();
       return false;

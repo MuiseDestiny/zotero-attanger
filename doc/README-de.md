@@ -320,6 +320,13 @@ wird als `Meta` gespeichert. Die Kürzel für Verschieben/Synchronisieren
 folgen dem Arbeitsmodus; bei Nur Zotero-Speicher zeigt **Anhang
 verschieben/synchronisieren** nur einen Hinweis.
 
+### Erweitert
+
+**Routinemeldungen ausblenden** unterdrückt Hinweise zu Fortschritt, Erfolg
+und übersprungenen Duplikaten. Attanger meldet weiterhin Fehler, Dateikonflikte
+und Originaldateien, die nicht entfernt werden konnten. Auswahl- und
+Bestätigungsdialoge bleiben sichtbar.
+
 Der Abschnitt **Über Attanger** verlinkt das Projekt auf GitHub, den
 Bilibili-Kanal des Autors und weitere Plugins.
 
@@ -352,7 +359,7 @@ einsehen.
 | Diakritische Zeichen entfernen               | `removeDiacritics`                                                                    | `false`                                                       |
 | Namensausnahmen                              | `filenameAsPrefixRules`, `filenameSkipRenameRules`, `filenameSkipAutoMoveRenameRules` | leer                                                          |
 | Tastenkürzel                                 | `<command>.shortcut`, `<command>.shortcut.enable`                                     | siehe [Tastenkürzel](#tastenkürzel)                           |
-| Erweitert > Benachrichtigungen ausblenden     | `hideNotifications`                                                                   | `false`                                                       |
+| Erweitert > Routinemeldungen ausblenden       | `hideNotifications`                                                                   | `false`                                                       |
 | Öffnen-mit-Anwendungen                       | `openUsing`                                                                           | leere Liste                                                   |
 
 `<command>` ist `attachNewFile`, `matchAttachment`, `renameAttachment`,

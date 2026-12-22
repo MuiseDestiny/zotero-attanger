@@ -302,6 +302,13 @@ including macOS; a combination recorded with Cmd is saved as `Meta`. The
 Move/Sync shortcuts follow the work mode; in Zotero Storage Only, **Move/Sync
 Attachment** only shows a notice.
 
+### Advanced
+
+Enable **Hide routine notifications** to silence progress, success, and
+duplicate notices. Attanger still warns you about failures, file conflicts,
+and originals it could not remove. Selection and confirmation dialogs still
+appear.
+
 The **About** section links to the project on GitHub, the author's Bilibili
 channel, and more plugins.
 
@@ -334,7 +341,7 @@ be inspected in **Settings > Advanced > Config Editor**.
 | Remove diacritics                           | `removeDiacritics`                                                                    | `false`                                                   |
 | Naming exceptions                           | `filenameAsPrefixRules`, `filenameSkipRenameRules`, `filenameSkipAutoMoveRenameRules` | empty                                                     |
 | Shortcuts                                   | `<command>.shortcut`, `<command>.shortcut.enable`                                     | see [Keyboard Shortcuts](#keyboard-shortcuts)             |
-| Advanced > Hide notifications                | `hideNotifications`                                                                  | `false`                                                   |
+| Advanced > Hide routine notifications        | `hideNotifications`                                                                  | `false`                                                   |
 | Open Using apps                             | `openUsing`                                                                           | empty list                                                |
 
 `<command>` is `attachNewFile`, `matchAttachment`, `renameAttachment`,

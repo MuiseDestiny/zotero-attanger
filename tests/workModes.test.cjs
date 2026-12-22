@@ -765,7 +765,7 @@ test("an externally edited copy is never overwritten", async () => {
   );
 });
 
-test("a background copy conflict suppressed while muted is reported after notifications return", async () => {
+test("a background copy conflict is reported immediately and only once across notification changes", async () => {
   const { attachment } = setupStoredAttachment("copy", {
     prefs: { hideNotifications: true },
   });
@@ -779,7 +779,8 @@ test("a background copy conflict suppressed while muted is reported after notifi
   };
 
   await notifyAndWait();
-  assert.equal(harness.calls.progressWindows.length, 0);
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(harness.calls.progressWindows[0].shown, 1);
   assert.equal(
     harness.fileContents.get("/dest/paper.pdf").toString(),
     "edited outside Zotero",
@@ -793,6 +794,47 @@ test("a background copy conflict suppressed while muted is reported after notifi
   );
   await notifyAndWait();
   assert.equal(harness.calls.progressWindows.length, 1);
+  menu.dispose();
+});
+
+test("rename and sync does not cover a copy conflict with a success notice", async () => {
+  const { attachment } = setupStoredAttachment("copy", { baseName: "paper" });
+  await harness.module.mirrorAttachment(attachment, { silent: true });
+  harness.writeFile("/dest/paper.pdf", "edited outside Zotero");
+  harness.writeFile("/storage/PAPER001/paper.pdf", "edited inside Zotero");
+  const menu = new harness.module.default();
+  harness.selectedItems = [attachment];
+  await menuItem("attanger-rename-move-attachment").commandListener();
+
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-copy-conflict",
+  );
+  menu.dispose();
+});
+
+test("a failed first automatic copy warns even when routine notifications are hidden", async () => {
+  const { attachment } = setupStoredAttachment("copy", {
+    prefs: { hideNotifications: true },
+    ioCopy: async () => {
+      throw new Error("destination unavailable");
+    },
+    copyFallback: () => {
+      throw new Error("fallback unavailable");
+    },
+  });
+  const menu = new harness.module.default();
+  await harness.notify("add", [attachment.id]);
+  await harness.clock.runAll();
+
+  assert.equal(harness.files.has("/storage/PAPER001/paper.pdf"), true);
+  assert.equal(harness.files.has("/dest/paper.pdf"), false);
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-copy-error",
+  );
   menu.dispose();
 });
 

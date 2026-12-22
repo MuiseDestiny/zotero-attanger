@@ -200,12 +200,12 @@ shortcuts-summary = 勾选启用，点击输入框后按下组合键
 advanced-title = 高级
 advanced-summary = 附件通知
 hide-notifications =
-    .label = 不显示通知
+    .label = 隐藏常规通知
 hide-notifications-help =
     .tooltiptext = { -attanger-hide-notifications-explanation }
     .aria-label = { -attanger-hide-notifications-explanation }
 hide-notifications-explanation = { -attanger-hide-notifications-explanation }
--attanger-hide-notifications-explanation = 隐藏 Attanger 的进度、完成和失败通知。附件操作照常执行，需要你选择或确认的对话框仍会显示。
+-attanger-hide-notifications-explanation = 隐藏进度、操作成功和跳过重复文件等提示。操作失败、文件冲突或原文件未能删除时仍会提醒。需要选择或确认的对话框照常显示。
 
 scan-unused-pdfs =
     .label = 扫描未引用的 PDF…

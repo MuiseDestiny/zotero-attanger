@@ -390,8 +390,10 @@ for (const action of [
   });
 }
 
-test("a changed file, failed import and duplicate PDF do not stop other checked files", async (t) => {
-  const { attach, harness, opened, modifiedTimes, parent } = setup(t);
+test("a changed file, failed import and duplicate PDF yield one warning and do not stop other checked files", async (t) => {
+  const { attach, harness, opened, modifiedTimes, parent } = setup(t, {
+    prefs: { hideNotifications: true },
+  });
   harness.writeFile(other, "newest PDF");
   const changed = "/source/changed.txt";
   harness.writeFile(changed, "old contents");
@@ -424,6 +426,43 @@ test("a changed file, failed import and duplicate PDF do not stop other checked 
       id.endsWith("attach-picker-result"),
     ).args,
     { attached: 2, skipped: 3 },
+  );
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-attach-picker-result",
+  );
+});
+
+test("a batch with only a duplicate and a success stays quiet when routine notifications are hidden", async (t) => {
+  const { attach, harness, opened, parent } = setup(t, {
+    prefs: { hideNotifications: true },
+  });
+  harness.writeFile(other, "newest PDF");
+  const run = attach();
+  const { check, submit } = picker(await opened);
+  await check(1);
+  await submit();
+  await run;
+  assert.equal(parent.attachmentIDs.length, 1);
+  assert.equal(harness.files.has(other), true);
+  assert.equal(harness.calls.progressWindows.length, 0);
+});
+
+test("a changed download warns even when routine notifications are hidden", async (t) => {
+  const { attach, harness, opened, modifiedTimes } = setup(t, {
+    prefs: { hideNotifications: true },
+  });
+  const run = attach();
+  const { submit } = picker(await opened);
+  modifiedTimes[latest]++;
+  await submit();
+  await run;
+  assert.deepEqual(harness.calls.importFromFile, []);
+  assert.equal(harness.calls.progressWindows.length, 1);
+  assert.equal(
+    harness.calls.progressWindows[0].lines[0].text,
+    "zoteroattanger-attach-picker-file-changed",
   );
 });
 
