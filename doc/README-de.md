@@ -142,6 +142,21 @@ auswählen**, **Verzeichnis außerhalb des Zotero-Speichers wählen** oder
 - Zotero synchronisiert verknüpfte Dateien nicht. Synchronisieren Sie das
   Verzeichnis mit einem Cloud-Laufwerk oder einem anderen Werkzeug. Anhänge in
   Gruppenbibliotheken werden nie umgewandelt.
+- **Nicht referenzierte PDFs suchen…**: Die Suche im Dateiablageordner und
+  seinen Unterordnern ändert keine Dateien. Anhänge in allen aktuellen
+  Bibliotheken einschließlich des Zotero-Papierkorbs schützen ihre Dateien.
+  Versteckte Einträge, symbolische Links und der Zotero-Speicher bleiben
+  außen vor. Prüfen Sie die Vorschau und bestätigen Sie die Auswahl, um die
+  Dateien in den Systempapierkorb zu verschieben. Vorsicht bei gemeinsam
+  genutzten Ordnern: Andere Zotero-Datenverzeichnisse, Computer und
+  Anwendungen können die Dateien noch nutzen, ohne dass dies erkannt wird.
+  Vor dem Verschieben werden Verweise und Dateiinhalte erneut geprüft.
+  Bei Fehlern wird nichts endgültig gelöscht. Unter Windows werden nur
+  lokale Festplatten unterstützt, unter Linux ist `gio` erforderlich.
+  Absolute Pfade anderer Betriebssysteme werden gemeldet, ohne die
+  Verknüpfungen zu ändern oder neu zuzuordnen. Alle gleichnamigen PDFs
+  bleiben unabhängig von Großschreibung und Unterordner erhalten. Andere
+  nicht auflösbare Pfade verhindern die Bereinigung.
 
 **Über Kopien** (nur externe Kopie):
 

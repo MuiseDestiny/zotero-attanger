@@ -139,6 +139,21 @@ scegline un'altra**.
 - Zotero non sincronizza i file collegati. Sincronizza la cartella con un
   servizio cloud o un altro strumento. Gli allegati delle librerie di gruppo
   non vengono mai convertiti.
+- **Cerca PDF senza riferimenti…**: la scansione della cartella di archiviazione
+  e delle sottocartelle non modifica i file. Gli allegati di tutte le librerie
+  correnti, compresi quelli nel cestino di Zotero, proteggono i rispettivi file.
+  Sono esclusi gli elementi nascosti, i collegamenti simbolici e lo spazio di
+  archiviazione di Zotero. Controlla l’anteprima, seleziona i file e conferma
+  per spostarli nel cestino di sistema. Fai attenzione alle cartelle condivise:
+  la scansione non rileva l’uso dei file da parte di altre cartelle dati di
+  Zotero, altri computer o altre applicazioni.
+  Prima dello spostamento vengono ricontrollati i riferimenti e il contenuto
+  dei file. In caso di errore i file non vengono eliminati definitivamente.
+  Su Windows sono supportati solo i dischi locali fissi. Su Linux serve `gio`.
+  La scansione segnala i percorsi assoluti di altri sistemi operativi senza
+  rimappare o modificare i collegamenti e conserva tutti i PDF omonimi,
+  indipendentemente da maiuscole, minuscole e sottocartelle. Altri percorsi
+  non risolvibili impediscono la pulizia.
 
 **Informazioni sulle copie** (solo copia esterna):
 
