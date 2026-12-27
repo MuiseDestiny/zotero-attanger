@@ -364,7 +364,8 @@ With **Keep original files** on, External Links shows **Rename and Copy
 Attachment**, **Copy Attachment**, and **Undo Copy Attachment** instead.
 
 - **Attach New File** (exactly one regular item selected): attaches the newest
-  file from the download folders. Any file type is accepted; hidden files and
+  download by default. Enable **Ask before attaching new files** to select
+  one or more files instead. Any file type is accepted; hidden files and
   subfolders are ignored. If no download folder exists, Attanger asks you to
   choose one.
 - **Rename and Move Attachment**: moves each attachment, then renames it; if
