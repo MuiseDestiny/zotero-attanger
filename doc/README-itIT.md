@@ -394,7 +394,9 @@ Collegamenti esterni mostra invece **Rinomina e copia allegato**, **Copia
 allegato** e **Annulla la copia allegato**.
 
 - **Allega nuovo file** (esattamente un elemento normale selezionato): allega
-  il file più recente delle cartelle dei download. È accettato qualsiasi tipo
+  per impostazione predefinita il file più recente delle cartelle dei download.
+  Attiva **Chiedi prima di allegare nuovi file** per scegliere invece uno o
+  più file. È accettato qualsiasi tipo
   di file; file nascosti e sottocartelle vengono ignorati. Se non esiste una
   cartella dei download, Attanger chiede di sceglierne una.
 - **Rinomina e sposta allegato**: sposta ogni allegato e poi lo rinomina; se
@@ -426,7 +428,7 @@ Altri due comandi si trovano fuori dal sottomenu Attanger:
   migliore. Funziona cambiando il gestore PDF di Zotero, quindi è pensato per
   i PDF.
 - **Allega nuovo file** (menu della collezione): aggiunge il download più
-  recente alla collezione come allegato autonomo e avvia il riconoscimento
+  recente o i file selezionati alla collezione come allegati autonomi e avvia il riconoscimento
   dei metadati.
 
 ## Flussi di lavoro comuni
