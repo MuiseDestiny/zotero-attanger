@@ -397,8 +397,9 @@ Ist **Originaldateien verknüpfter Anhänge behalten** aktiv, zeigt Externe
 Links stattdessen **Anhang umbenennen und kopieren**, **Anhang kopieren** und
 **Kopieren des Anhangs rückgängig machen**.
 
-- **Neue Datei anhängen** (genau ein regulärer Eintrag ausgewählt): hängt die
-  neueste Datei aus den Download-Ordnern an. Jeder Dateityp wird akzeptiert;
+- **Neue Datei anhängen** (genau ein regulärer Eintrag ausgewählt): hängt
+  standardmäßig die neueste Datei aus den Download-Ordnern an. Mit **Vor dem Anhängen neuer Dateien nachfragen**
+  können Sie stattdessen eine oder mehrere Dateien auswählen. Jeder Dateityp wird akzeptiert;
   versteckte Dateien und Unterordner werden ignoriert. Existiert kein
   Download-Ordner, fragt Attanger nach einem.
 - **Anhang umbenennen und verschieben**: verschiebt jeden Anhang und benennt
@@ -431,8 +432,8 @@ Zwei weitere Befehle liegen außerhalb des Attanger-Untermenüs:
   Rechtsklick entfernen. Bei einem regulären Eintrag wird der beste Anhang
   geöffnet. Das funktioniert über Zoteros PDF-Handler und ist daher für PDFs
   gedacht.
-- **Neue Datei anhängen** (Sammlungsmenü): fügt den neuesten Download als
-  eigenständigen Anhang zur Sammlung hinzu und startet die
+- **Neue Datei anhängen** (Sammlungsmenü): fügt den neuesten Download oder die
+  ausgewählten Dateien als eigenständige Anhänge zur Sammlung hinzu und startet die
   Metadatenerkennung.
 
 ## Typische Arbeitsabläufe
